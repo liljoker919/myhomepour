@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
-from django.urls import path
+from django.urls import include, path
 
 from core.views import home
 
@@ -11,6 +11,7 @@ admin.site.index_title = "Home bar"
 
 urlpatterns = [
     path("", home, name="home"),
+    path("accounts/", include("accounts.urls")),
     path("admin/", admin.site.urls),
 ]
 

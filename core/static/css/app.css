@@ -1,0 +1,51 @@
+/* myhomepour: small hand-written stylesheet. No build step. */
+:root {
+  --bg: #faf8f5; --surface: #fff; --text: #22201c; --muted: #6b655c;
+  --accent: #8a4b1f; --accent-text: #fff; --border: #e4ded4;
+  --ok: #2f6b3a; --error: #a3261b;
+  --radius: 8px; --gap: 1rem;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #16140f; --surface: #211e18; --text: #eee8dd; --muted: #a59d8f;
+          --accent: #d08a4f; --accent-text: #16140f; --border: #3a352c;
+          --ok: #7fc38a; --error: #ef8a7f; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.5; }
+a { color: var(--accent); }
+
+.site-header { background: var(--surface); border-bottom: 1px solid var(--border); }
+.site-header .bar { max-width: 960px; margin: 0 auto; padding: .6rem var(--gap);
+  display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; }
+.brand { font-weight: 700; font-size: 1.15rem; text-decoration: none; color: var(--text); }
+.nav { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: center; margin-left: auto; }
+.nav a { text-decoration: none; }
+.nav .who { color: var(--muted); font-size: .9rem; }
+
+main { max-width: 960px; margin: 0 auto; padding: var(--gap); }
+.narrow { max-width: 420px; margin: 2rem auto; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 1.25rem; }
+
+.messages { list-style: none; padding: 0; margin: 0 0 var(--gap); }
+.messages li { padding: .6rem .9rem; border-radius: var(--radius); border: 1px solid var(--border);
+  background: var(--surface); margin-bottom: .5rem; }
+.messages .success { border-color: var(--ok); }
+.messages .error { border-color: var(--error); }
+
+form p { margin: 0 0 1rem; }
+label { display: block; font-weight: 600; margin-bottom: .25rem; }
+input[type=text], input[type=email], input[type=password] {
+  width: 100%; padding: .6rem .7rem; font: inherit; color: inherit;
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); }
+.helptext, .muted { color: var(--muted); font-size: .9rem; }
+.errorlist { color: var(--error); padding-left: 1.1rem; margin: .25rem 0; }
+
+button, .button { display: inline-block; font: inherit; font-weight: 600; cursor: pointer;
+  padding: .55rem 1rem; border-radius: var(--radius); border: 1px solid var(--accent);
+  background: var(--accent); color: var(--accent-text); text-decoration: none; }
+button.link { background: none; border: 0; padding: 0; color: var(--accent); font-weight: 400;
+  text-decoration: underline; }
+.inline-form { display: inline; margin: 0; }

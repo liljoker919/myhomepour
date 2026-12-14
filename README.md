@@ -18,7 +18,11 @@ docker compose exec web python manage.py migrate
 docker compose exec web python manage.py createsuperuser
 ```
 
-Open http://localhost:8000/admin/.
+Open http://localhost:8000/ and log in. If your account has no household yet, you'll be
+asked to create one. The admin is at http://localhost:8000/admin/.
+
+Password-reset emails print to the web container's log in development
+(`docker compose logs web`). Set `EMAIL_URL` in `.env` to send real email.
 
 ## Importing your inventory
 
