@@ -41,7 +41,17 @@ docker compose exec web python manage.py apply_sipping_defaults
 
 # Seed the house hibiscus recipes and their pantry staples
 docker compose exec web python manage.py seed_recipes
+
+# Back up a household to CSV (also: "Download a CSV backup" under the bottle list)
+docker compose exec web python manage.py export_inventory --household "Home" -o data/backup.csv
 ```
+
+**Backups:** an export lists every bottle and pantry item with its status, fill and pick
+details. Its `ID` column holds each row's import key, so importing an export (or the
+original sheet) into the same household creates nothing, and importing it into an empty
+household restores the bottles, products, locations and pantry items. The importer reads
+only the sheet columns, so a restore doesn't bring back status, fill, pick details or
+tastings: bottles come back as the importer reads their notes.
 
 **CSV columns:** `Bottle, Category, Style, Proof, Qty, Location, Notes`, plus an optional
 `ID`. How the importer reads them:
@@ -84,7 +94,8 @@ core/          shared: household scoping, admin base classes, base.html + vendor
 accounts/      User (custom), Household, HouseholdMembership
 inventory/     Category, Location, Product, Bottle, PickDetails, Tasting, Pour, PantryItem
                importers/        CSV parsing (parsing.py) and import service
-               management/       import_inventory, apply_sipping_defaults
+               exporters/        CSV export (a backup that re-imports as a no-op)
+               management/       import_inventory, export_inventory, apply_sipping_defaults
 recipes/       Recipe, RecipeIngredient, seed.py + seed_recipes command
 tests/         pytest suite
 data/          sample_inventory.csv (fake, used by tests); real CSVs are gitignored

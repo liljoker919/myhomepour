@@ -136,6 +136,12 @@ class BottleQuerySet(models.QuerySet):
         return super().delete()
 
 
+def new_app_key() -> str:
+    """Import key for a row made in the app (not imported): random, so it can't collide
+    with another row's key after an export is restored into a different database."""
+    return f"app:{uuid.uuid4().hex}"
+
+
 class Bottle(TimeStampedModel):
     """A physical bottle. Finished and gifted bottles are kept, never deleted."""
 
@@ -190,7 +196,11 @@ class Bottle(TimeStampedModel):
     needs_review = models.BooleanField(default=False)
     review_note = models.CharField(max_length=255, blank=True)
     import_key = models.CharField(
-        max_length=64, blank=True, editable=False, help_text="Stable key from the CSV import."
+        max_length=64,
+        blank=True,
+        editable=False,
+        help_text="Stable key: from the CSV import, or app:<random> for a bottle made in the "
+        "app. The CSV export writes it as the ID, so an export re-imports as a no-op.",
     )
     notes = models.TextField(blank=True)
 
@@ -225,6 +235,8 @@ class Bottle(TimeStampedModel):
     def save(self, *args, **kwargs):
         if self.remaining_ml is None:
             self.remaining_ml = self.size_ml
+        if not self.import_key:
+            self.import_key = new_app_key()
         super().save(*args, **kwargs)
 
     def delete(self, *args, allow_delete=False, **kwargs):
@@ -457,6 +469,8 @@ class PantryItem(TimeStampedModel):
 
     def save(self, *args, **kwargs):
         self.normalized_name = normalize_name(self.name)
+        if not self.import_key:
+            self.import_key = new_app_key()
         self.aliases, self.normalized_aliases = clean_aliases(self.aliases, self.normalized_name)
         update_fields = kwargs.get("update_fields")
         if update_fields is not None and {"name", "aliases"} & set(update_fields):

@@ -21,6 +21,7 @@ docker compose exec web pytest
 docker compose exec web ruff check . && docker compose exec web ruff format --check .
 docker compose exec web python manage.py import_inventory data/inventory.csv [--dry-run] [--household NAME] [--user USERNAME] [--apply-sipping-defaults]
 docker compose exec web python manage.py apply_sipping_defaults [--household NAME] [--dry-run]
+docker compose exec web python manage.py export_inventory [--household NAME] [-o FILE]
 docker compose exec web python manage.py seed_recipes [--household NAME]
 ```
 Tests need Postgres (they use the `db` service, or the Postgres service in CI).

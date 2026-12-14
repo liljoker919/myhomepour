@@ -31,6 +31,7 @@ urlpatterns = [
     path("review/", views.review_queue, name="review_queue"),
     path("review/bottles/<int:pk>/done/", views.review_bottle_done, name="review_bottle_done"),
     path("review/pantry/<int:pk>/done/", views.review_pantry_done, name="review_pantry_done"),
+    path("export/inventory.csv", views.inventory_export, name="inventory_export"),
     # htmx product picker partials for the bottle form
     path("products/search/", views.product_search, name="product_search"),
     path("products/picker/", views.product_picker, name="product_picker"),

@@ -2,13 +2,14 @@ from django.contrib import messages
 from django.db import transaction
 from django.db.models import Count, Prefetch, Q
 from django.db.models.functions import Lower
-from django.http import HttpResponseBadRequest
+from django.http import HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.defaultfilters import pluralize
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.cache import patch_vary_headers
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.text import slugify
 from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
@@ -23,6 +24,7 @@ from core.mixins import (
 from core.scoping import scope_queryset
 
 from . import review, rules
+from .exporters.csv_inventory import write_csv
 from .filters import DEFAULT_SORT, NO_LOCATION, ON_THE_SHELF, BottleFilterForm, PantryFilterForm
 from .forms import (
     COMMON_SIZES_ML,
@@ -723,3 +725,28 @@ def review_bottle_done(request, pk):
 @require_POST
 def review_pantry_done(request, pk):
     return _mark_reviewed(request, PantryItem.objects.all(), pk, lambda i: i.name)
+
+
+# ---------------------------------------------------------------------------- CSV export (#13)
+
+
+def inventory_export(request):
+    """Download the household's bottles and pantry items as CSV (a backup).
+
+    Exports one household: ?household=<id> (one of the user's), else the current one.
+    The file re-imports with `import_inventory` without creating duplicates.
+    """
+    households = request.user.households
+    household = request.household
+    if hh_id := request.GET.get("household", ""):
+        household = get_object_or_404(households, pk=hh_id) if hh_id.isdigit() else None
+        if household is None:
+            return HttpResponseBadRequest("Unknown household.")
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    stamp = timezone.localdate().isoformat()
+    filename = f"myhomepour-{slugify(household.name) or 'household'}-{stamp}.csv"
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    response["Cache-Control"] = "no-store"  # personal data: don't keep it in caches
+    response.write("﻿")  # BOM so Excel reads UTF-8 (the importer accepts it)
+    write_csv(household, response)
+    return response
