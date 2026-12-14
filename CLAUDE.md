@@ -34,12 +34,18 @@ Tests need Postgres (they use the `db` service, or the Postgres service in CI).
   Each model declares `HOUSEHOLD_LOOKUP` (and `HOUSEHOLD_ALLOWS_GLOBAL` when
   `household=NULL` means shared).
 - **Scoping rule: reads scope to all of the user's households; creates set
-  `household=request.household`.** In views use the mixins in `core/mixins.py`:
-  `HouseholdQuerysetMixin` (list/detail), `HouseholdWriteMixin` (update/delete; shared
-  rows are read-only), `HouseholdCreateMixin` (stamps household + `added_by`/`user`), and
-  `get_scoped_object_or_404` for function views and for fetching a parent before creating
-  a child row (e.g. the Bottle for a new Tasting). Forms with FK fields include
-  `core.forms.HouseholdScopedFormMixin` so another household's ids can't be submitted.
+  `household=request.household`** (a child row takes its parent's household). In views
+  use `core/mixins.py`: `HouseholdQuerysetMixin` (list/detail), `HouseholdWriteMixin`
+  (update/delete; shared rows read-only), `HouseholdCreateMixin` (stamps household +
+  `added_by`/`user`), and `ParentObjectMixin` for children such as a Tasting on a Bottle
+  or an ingredient on a Recipe.
+- **Parent lookups are write-safe.** `get_scoped_object_or_404` excludes shared
+  `household=NULL` rows by default, so a child can't be attached to a shared recipe or
+  product. Pass `include_global=True` only for read-only lookups.
+- **Form choices are scoped to ONE household:** the object's household on edit, the
+  target household on create. Forms with FK fields include
+  `core.forms.HouseholdScopedFormMixin` (the view mixins pass `household=`), so a bottle in
+  household A can never point at household B's location, even for a member of both.
 - **Superusers get no extra access in views.** `scope_queryset(..., superuser_sees_all=False)`
   is the default; only the admin (`core.admin.HouseholdScopedAdmin` / `Scoped*Inline`)
   passes `True`.
@@ -57,6 +63,7 @@ Tests need Postgres (they use the `db` service, or the Postgres service in CI).
 - **Fill level** is stored as `remaining_ml`. The label (sealed/full/¾/½/¼/empty) is
   derived in `inventory/fill.py`; never store it.
 - **Never delete bottles.** Finished and gifted bottles are kept, with a status.
+  `Bottle.NO_DELETE = True` makes `HouseholdWriteMixin` refuse a DeleteView for them.
 - **Pours.** `Bottle.record_pour()` is the only code path that decrements `remaining_ml`.
 - **RecipeIngredient** targets exactly one of category, product or pantry_item. This is
   enforced by a DB CheckConstraint; keep it.

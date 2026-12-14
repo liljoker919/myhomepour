@@ -111,6 +111,7 @@ class Bottle(TimeStampedModel):
     """A physical bottle. Finished and gifted bottles are kept, never deleted."""
 
     HOUSEHOLD_LOOKUP = "household"
+    NO_DELETE = True  # views refuse DeleteView; set status to finished / gifted instead
 
     class Status(models.TextChoices):
         SEALED = "sealed", "Sealed"

@@ -1,22 +1,32 @@
 """Class-based-view mixins that enforce household scoping.
 
-Rule: reads cover ALL of the user's households; creates go to `request.household`.
-Superusers get no special access in views (that is admin-only).
+Rules:
+- Reads cover ALL of the user's households; creates go to `request.household`
+  (or, for a child row, to its parent's household).
+- Form choices are limited to ONE household: the object's (edit) or the target's (create).
+- Shared household=NULL rows are read-only: write views and parent lookups exclude them.
+- Superusers get no special access in views (that is admin-only).
+- Models with NO_DELETE = True (Bottle) can't be used with a DeleteView: change their
+  status instead (Bottle: finished / gifted).
 
     class BottleList(HouseholdQuerysetMixin, ListView): model = Bottle
     class BottleDetail(HouseholdQuerysetMixin, DetailView): model = Bottle
     class BottleEdit(HouseholdWriteMixin, UpdateView): model = Bottle; form_class = BottleForm
     class BottleAdd(HouseholdCreateMixin, CreateView): model = Bottle; form_class = BottleForm
+    class TastingAdd(ParentObjectMixin, HouseholdCreateMixin, CreateView):
+        model = Tasting; parent_model = Bottle; parent_field = "bottle"
 
 Object lookups go through get_queryset, so another household's pk is a 404.
 Forms used with the write/create mixins should include HouseholdScopedFormMixin.
 """
 
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.exceptions import ImproperlyConfigured
 from django.shortcuts import get_object_or_404
+from django.views.generic.edit import DeletionMixin
 
 from core.forms import HouseholdScopedFormMixin
-from core.scoping import scope_queryset
+from core.scoping import household_id_of, scope_queryset
 
 
 class HouseholdQuerysetMixin(LoginRequiredMixin):
@@ -32,20 +42,36 @@ class HouseholdQuerysetMixin(LoginRequiredMixin):
 
 
 class HouseholdFormViewMixin:
-    """Pass the user to HouseholdScopedFormMixin forms so FK choices are scoped."""
+    """Pass the target household to HouseholdScopedFormMixin forms so FK choices are
+    limited to that one household."""
+
+    def get_form_household(self):
+        """The household a new object will belong to. Edits use the instance's own
+        household (the form works that out); child-create views override this."""
+        return self.request.household
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
-        form_class = self.get_form_class()
-        if issubclass(form_class, HouseholdScopedFormMixin):
-            kwargs["user"] = self.request.user
+        if issubclass(self.get_form_class(), HouseholdScopedFormMixin):
+            kwargs["household"] = self.get_form_household()
         return kwargs
 
 
 class HouseholdWriteMixin(HouseholdFormViewMixin, HouseholdQuerysetMixin):
-    """Update/Delete views: same households as reads, but shared rows are read-only."""
+    """Update views, and Delete views for models that allow deletion. Same households
+    as reads, but shared rows are read-only. Refuses DeleteView on NO_DELETE models."""
 
     include_global = False
+
+    @classmethod
+    def as_view(cls, **initkwargs):
+        model = initkwargs.get("model", getattr(cls, "model", None))
+        if issubclass(cls, DeletionMixin) and getattr(model, "NO_DELETE", False):
+            raise ImproperlyConfigured(
+                f"{model.__name__} rows are never deleted (NO_DELETE). "
+                "Change their status instead of using a DeleteView."
+            )
+        return super().as_view(**initkwargs)
 
 
 def fill_new_object(obj, request):
@@ -67,11 +93,39 @@ class HouseholdCreateMixin(HouseholdFormViewMixin, LoginRequiredMixin):
         return super().form_valid(form)
 
 
-def get_scoped_object_or_404(model_or_qs, request, *, include_global=True, **lookup):
-    """Function-view equivalent: 404 unless the object belongs to the user's households.
+class ParentObjectMixin:
+    """For views that create or list children of a parent (a Tasting on a Bottle, an
+    ingredient on a Recipe). The parent is fetched write-safely: another household's
+    parent, or a shared household=NULL parent, is a 404 before anything else runs.
+    The child's form choices are scoped to the parent's household.
+    """
 
-    Use it to fetch the parent when creating a child row (e.g. the Bottle for a new
-    Tasting), so a forged parent id can't attach data to someone else's bottle.
+    parent_model = None
+    parent_field = None  # FK name on the child, e.g. "bottle"
+    parent_url_kwarg = "parent_pk"
+
+    def dispatch(self, request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return super().dispatch(request, *args, **kwargs)  # login redirect, not a 404
+        self.parent = get_scoped_object_or_404(
+            self.parent_model, request, pk=kwargs[self.parent_url_kwarg]
+        )
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_form_household(self):
+        return household_id_of(self.parent)
+
+    def form_valid(self, form):
+        setattr(form.instance, self.parent_field, self.parent)
+        return super().form_valid(form)
+
+
+def get_scoped_object_or_404(model_or_qs, request, *, include_global=False, **lookup):
+    """404 unless the object belongs to one of the user's households.
+
+    Write-safe by default: shared household=NULL rows are excluded, so a child can't
+    be attached to (and thereby modify) a shared recipe or catalog product. Pass
+    include_global=True only for read-only lookups.
     """
     qs = model_or_qs if hasattr(model_or_qs, "model") else model_or_qs._default_manager.all()
     return get_object_or_404(

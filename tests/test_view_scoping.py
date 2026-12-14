@@ -72,11 +72,20 @@ def test_own_records_readable_and_editable(logged_in, world, prefix, key):
     assert logged_in.get(f"/{prefix}/{mine.pk}/edit/").status_code == 200
 
 
+DELETABLE = [k for k in KINDS if k[0] != "bottles"]  # bottles are never deleted
+
+
 @pytest.mark.parametrize(("prefix", "key"), KINDS)
-@pytest.mark.parametrize("action", ["", "edit/", "delete/"])
+@pytest.mark.parametrize("action", ["", "edit/"])
 def test_other_households_records_404_on_get(logged_in, world, prefix, key, action):
     _, theirs = world[key]
     assert logged_in.get(f"/{prefix}/{theirs.pk}/{action}").status_code == 404
+
+
+@pytest.mark.parametrize(("prefix", "key"), DELETABLE)
+def test_other_households_delete_page_404(logged_in, world, prefix, key):
+    _, theirs = world[key]
+    assert logged_in.get(f"/{prefix}/{theirs.pk}/delete/").status_code == 404
 
 
 @pytest.mark.parametrize(("prefix", "key"), KINDS)
@@ -95,7 +104,7 @@ def test_cannot_edit_other_households_records(logged_in, world, prefix, key):
     assert "hacked" not in [getattr(theirs, f, None) for f in ("name", "notes")]
 
 
-@pytest.mark.parametrize(("prefix", "key"), KINDS)
+@pytest.mark.parametrize(("prefix", "key"), DELETABLE)
 def test_cannot_delete_other_households_records(logged_in, world, prefix, key):
     _, theirs = world[key]
     assert logged_in.post(f"/{prefix}/{theirs.pk}/delete/").status_code == 404
@@ -206,3 +215,110 @@ def test_household_less_user_is_sent_to_onboarding(client, world):
     loner = User.objects.create_user("loner", password="pw")
     client.force_login(loner)
     assert client.get("/bottles/").url == "/accounts/household/new/"
+
+
+# --------------------------------------------------------------------- review fixes
+
+
+def test_own_deletable_record_can_be_deleted(logged_in, world):
+    mine, _ = world["pantry"]
+    assert logged_in.post(f"/pantry/{mine.pk}/delete/").status_code == 302
+    assert not PantryItem.objects.filter(pk=mine.pk).exists()
+
+
+def test_delete_view_refused_for_bottles():
+    from django.core.exceptions import ImproperlyConfigured
+    from django.views.generic import DeleteView
+
+    from core.mixins import HouseholdWriteMixin
+
+    class BottleDelete(HouseholdWriteMixin, DeleteView):
+        model = Bottle
+
+    with pytest.raises(ImproperlyConfigured, match="never deleted"):
+        BottleDelete.as_view()
+    with pytest.raises(ImproperlyConfigured):  # model passed to as_view() is caught too
+        type("D", (HouseholdWriteMixin, DeleteView), {}).as_view(model=Bottle)
+
+
+def test_cannot_add_ingredient_to_shared_recipe(logged_in, world):
+    classic = world["classic"]
+    url = f"/recipes/{classic.pk}/ingredients/add/"
+    assert logged_in.get(url).status_code == 404
+    mine_lime, _ = world["pantry"]
+    assert logged_in.post(url, {"pantry_item": mine_lime.pk, "unit": "oz"}).status_code == 404
+    assert not classic.ingredients.exists()
+
+
+def test_ingredient_add_scoped_to_parent(logged_in, world):
+    my_recipe, their_recipe = world["recipe"]
+    my_lime, their_lime = world["pantry"]
+    url = f"/recipes/{my_recipe.pk}/ingredients/add/"
+    assert logged_in.post(url, {"pantry_item": my_lime.pk, "unit": "oz"}).status_code == 302
+    assert my_recipe.ingredients.get().pantry_item == my_lime
+    resp = logged_in.post(url, {"pantry_item": their_lime.pk, "unit": "oz"})
+    assert resp.status_code == 400 and "pantry_item" in body(resp)
+    other = f"/recipes/{their_recipe.pk}/ingredients/add/"
+    assert logged_in.post(other, {"pantry_item": my_lime.pk}).status_code == 404
+
+
+def test_parent_views_redirect_anonymous_to_login(client, world):
+    mine, _ = world["bottle"]
+    assert "/accounts/login/" in client.get(f"/bottles/{mine.pk}/taste/").url
+
+
+@pytest.fixture
+def two_household_user(client, user, other_household, world):
+    """`user` owns Test House (A, request.household) and is a member of Other House (B)."""
+    HouseholdMembership.objects.create(user=user, household=other_household, role="member")
+    client.force_login(user)
+    return client
+
+
+def test_form_choices_limited_to_the_objects_household(two_household_user, world):
+    client = two_household_user
+    mine, theirs = world["bottle"]  # A's bottle, B's bottle
+    b_location = world["their_location"]
+
+    # A's bottle cannot point at B's location, even though the user belongs to B.
+    resp = client.post(
+        f"/bottles/{mine.pk}/edit/",
+        {"product": mine.product_id, "location": b_location.pk, "status": "open"},
+    )
+    assert resp.status_code == 400 and "location" in body(resp)
+    mine.refresh_from_db()
+    assert mine.location is None
+
+    # B's bottle may use B's location: edits follow the object's own household.
+    resp = client.post(
+        f"/bottles/{theirs.pk}/edit/",
+        {"product": theirs.product_id, "location": b_location.pk, "status": "open"},
+    )
+    assert resp.status_code == 302
+    theirs.refresh_from_db()
+    assert theirs.location == b_location
+
+
+def test_create_choices_limited_to_request_household(two_household_user, world):
+    mine, theirs = world["bottle"]
+    resp = two_household_user.post(
+        "/bottles/add/", {"product": theirs.product_id, "status": "sealed"}
+    )
+    assert resp.status_code == 400 and "product" in body(resp)  # B's product, A is current
+    resp = two_household_user.post(
+        "/bottles/add/",
+        {"product": mine.product_id, "location": world["their_location"].pk, "status": "sealed"},
+    )
+    assert resp.status_code == 400 and "location" in body(resp)
+
+
+def test_household_id_of_follows_lookup(world, household):
+    from core.scoping import household_id_of
+
+    mine, _ = world["bottle"]
+    tasting, _ = world["tasting"]
+    assert household_id_of(mine) == household.pk  # "household"
+    assert household_id_of(tasting) == household.pk  # "bottle__household"
+    assert household_id_of(household) == household.pk  # "id"
+    assert household_id_of(world["classic"]) is None  # shared row
+    assert household_id_of(Tasting()) is None  # unsaved child without a parent

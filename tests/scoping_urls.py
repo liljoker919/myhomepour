@@ -13,10 +13,10 @@ from core.mixins import (
     HouseholdCreateMixin,
     HouseholdQuerysetMixin,
     HouseholdWriteMixin,
-    get_scoped_object_or_404,
+    ParentObjectMixin,
 )
 from inventory.models import Bottle, PantryItem, Tasting
-from recipes.models import Recipe
+from recipes.models import Recipe, RecipeIngredient
 
 
 class PlainText:
@@ -54,6 +54,12 @@ class RecipeForm(HouseholdScopedFormMixin, forms.ModelForm):
         fields = ["name", "method"]
 
 
+class IngredientForm(HouseholdScopedFormMixin, forms.ModelForm):
+    class Meta:
+        model = RecipeIngredient
+        fields = ["pantry_item", "amount", "unit"]
+
+
 def views_for(model, form_class):
     ok = reverse_lazy("done")
     common = {"model": model}
@@ -65,7 +71,9 @@ def views_for(model, form_class):
             (PlainText, HouseholdWriteMixin, UpdateView),
             {**common, "form_class": form_class, "success_url": ok},
         ).as_view(),
-        "delete": type(
+        "delete": None
+        if getattr(model, "NO_DELETE", False)
+        else type(
             "X", (PlainText, HouseholdWriteMixin, DeleteView), {**common, "success_url": ok}
         ).as_view(),
         "add": type(
@@ -76,18 +84,20 @@ def views_for(model, form_class):
     }
 
 
-class TastingAdd(PlainText, HouseholdCreateMixin, CreateView):
-    """Child-row creation: the parent bottle must be fetched through scoping."""
-
+class TastingAdd(PlainText, ParentObjectMixin, HouseholdCreateMixin, CreateView):
     model = Tasting
     form_class = TastingForm
+    parent_model = Bottle
+    parent_field = "bottle"
     success_url = reverse_lazy("done")
 
-    def form_valid(self, form):
-        form.instance.bottle = get_scoped_object_or_404(
-            Bottle, self.request, pk=self.kwargs["bottle_pk"]
-        )
-        return super().form_valid(form)
+
+class IngredientAdd(PlainText, ParentObjectMixin, HouseholdCreateMixin, CreateView):
+    model = RecipeIngredient
+    form_class = IngredientForm
+    parent_model = Recipe
+    parent_field = "recipe"
+    success_url = reverse_lazy("done")
 
 
 urlpatterns = [path("done/", lambda r: HttpResponse("done"), name="done")]
@@ -103,8 +113,12 @@ for prefix, model, form_class in [
         path(f"{prefix}/add/", v["add"], name=f"{prefix}-add"),
         path(f"{prefix}/<int:pk>/", v["detail"], name=f"{prefix}-detail"),
         path(f"{prefix}/<int:pk>/edit/", v["edit"], name=f"{prefix}-edit"),
-        path(f"{prefix}/<int:pk>/delete/", v["delete"], name=f"{prefix}-delete"),
     ]
-urlpatterns.append(path("bottles/<int:bottle_pk>/taste/", TastingAdd.as_view(), name="taste"))
+    if v["delete"]:
+        urlpatterns.append(path(f"{prefix}/<int:pk>/delete/", v["delete"], name=f"{prefix}-delete"))
+urlpatterns += [
+    path("bottles/<int:parent_pk>/taste/", TastingAdd.as_view(), name="taste"),
+    path("recipes/<int:parent_pk>/ingredients/add/", IngredientAdd.as_view(), name="add-ingr"),
+]
 # The real app (login, onboarding, admin) alongside the test views.
 urlpatterns.append(path("", include("config.urls")))
