@@ -11,6 +11,7 @@ from core.text import normalize_name
 from .models import Bottle, Category, Location, PantryItem
 
 ACTIVE = ""  # default: sealed + open
+NO_LOCATION = "none"
 STATUS_CHOICES = [
     (ACTIVE, "On the shelf"),
     (Bottle.Status.SEALED, "Sealed"),
@@ -92,8 +93,10 @@ class BottleFilterForm(forms.Form):
         offered = [c for c in all_categories if c.pk in keep]
         self.fields["category"].choices = [("", "All categories"), *category_options(offered)]
         locations = scope_queryset(Location.objects.all(), user).order_by(Lower("name"))
-        self.fields["location"].choices = [("", "All locations")] + [
-            (str(loc.pk), loc.name) for loc in locations
+        self.fields["location"].choices = [
+            ("", "All locations"),
+            *((str(loc.pk), loc.name) for loc in locations),
+            (NO_LOCATION, "No location"),
         ]
 
     @property
@@ -114,7 +117,9 @@ class BottleFilterForm(forms.Form):
             qs = qs.filter(
                 product__category_id__in=descendant_ids(int(d["category"]), self.categories)
             )
-        if d.get("location"):
+        if d.get("location") == NO_LOCATION:
+            qs = qs.filter(location__isnull=True)
+        elif d.get("location"):
             qs = qs.filter(location_id=int(d["location"]))
         status = d.get("status", ACTIVE)
         if status == ACTIVE:

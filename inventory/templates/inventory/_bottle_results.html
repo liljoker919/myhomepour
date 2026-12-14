@@ -1,5 +1,5 @@
 {% load inventory_tags %}{# Results partial: rendered inside the full page and returned alone for htmx swaps. #}
-<p class="result-count muted">{{ bottles|length }} bottle{{ bottles|length|pluralize }}</p>
+<p class="result-count muted">{{ bottles|length }} bottle{{ bottles|length|pluralize }}{% if bottles %} · <a href="{% url 'bottle_move' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">Move these</a>{% endif %}</p>
 {% if bottles %}
   <ul class="bottle-list">
     {% for bottle in bottles %}

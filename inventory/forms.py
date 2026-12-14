@@ -12,7 +12,16 @@ from core.text import normalize_name
 
 from . import rules
 from .filters import category_options
-from .models import Bottle, Category, PantryItem, PickDetails, Product, Tasting, clean_aliases
+from .models import (
+    Bottle,
+    Category,
+    Location,
+    PantryItem,
+    PickDetails,
+    Product,
+    Tasting,
+    clean_aliases,
+)
 
 MIN_PROOF, MAX_PROOF = Decimal("1"), Decimal("200")
 MIN_SIZE_ML, MAX_SIZE_ML = 50, 4500
@@ -297,3 +306,86 @@ class PantryItemForm(HouseholdScopedFormMixin, forms.ModelForm):
     def _post_clean(self):
         self.instance.household_id = self.household_id
         super()._post_clean()
+
+
+# ---------------------------------------------------------------- locations (#10)
+
+
+class LocationForm(HouseholdScopedFormMixin, forms.ModelForm):
+    class Meta:
+        model = Location
+        fields = ["name"]
+        help_texts = {"name": 'Where things live, e.g. "Bar cart" or "Bourbon shelf".'}
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("label_suffix", "")
+        super().__init__(*args, **kwargs)
+
+    def clean_name(self):
+        name = " ".join(self.cleaned_data["name"].split())
+        taken = Location.objects.filter(household_id=self.household_id, name__iexact=name)
+        if taken.exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError(f'There\'s already a location called "{name}".')
+        return name
+
+    def _post_clean(self):
+        self.instance.household_id = self.household_id
+        super()._post_clean()
+
+
+class LocationDeleteForm(forms.Form):
+    """Where a deleted location's bottles and pantry items go: another location in the
+    same household, or none. Bottles are moved, never deleted."""
+
+    move_to = forms.ModelChoiceField(
+        queryset=Location.objects.none(),
+        required=False,
+        empty_label="No location",
+        label="Move its bottles and pantry items to",
+    )
+
+    def __init__(self, *args, location, **kwargs):
+        kwargs.setdefault("label_suffix", "")
+        super().__init__(*args, **kwargs)
+        self.fields["move_to"].queryset = Location.objects.filter(
+            household_id=location.household_id
+        ).exclude(pk=location.pk)
+
+
+class BottleMoveForm(forms.Form):
+    """Bulk move (#10): the chosen bottles all go to one location (or none).
+
+    `bottles` and `to_location` are limited to what the user may write; a bottle can
+    only move to a location in its own household.
+    """
+
+    bottles = forms.ModelMultipleChoiceField(
+        queryset=Bottle.objects.none(),
+        error_messages={"required": "Tick at least one bottle to move."},
+    )
+    to_location = forms.ModelChoiceField(
+        queryset=Location.objects.none(),
+        required=False,
+        empty_label="No location",
+        label="Move to",
+    )
+
+    def __init__(self, *args, bottles, locations, **kwargs):
+        kwargs.setdefault("label_suffix", "")
+        super().__init__(*args, **kwargs)
+        self.fields["bottles"].queryset = bottles
+        self.fields["to_location"].queryset = locations
+
+    def clean(self):
+        cleaned = super().clean()
+        bottles, dest = cleaned.get("bottles"), cleaned.get("to_location")
+        if bottles and dest:
+            elsewhere = [b for b in bottles if b.household_id != dest.household_id]
+            if elsewhere:
+                names = ", ".join(str(b.product) for b in elsewhere[:3])
+                raise forms.ValidationError(
+                    f"{dest.name} is in another household than {names}"
+                    f"{' and others' if len(elsewhere) > 3 else ''}: "
+                    "a bottle can only move to a location in its own household."
+                )
+        return cleaned

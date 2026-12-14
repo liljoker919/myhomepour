@@ -1,10 +1,12 @@
 from django.contrib import messages
 from django.db import transaction
-from django.db.models import Prefetch, Q
+from django.db.models import Count, Prefetch, Q
 from django.db.models.functions import Lower
 from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.defaultfilters import pluralize
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.cache import patch_vary_headers
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
@@ -21,16 +23,19 @@ from core.mixins import (
 from core.scoping import scope_queryset
 
 from . import rules
-from .filters import DEFAULT_SORT, BottleFilterForm, PantryFilterForm
+from .filters import DEFAULT_SORT, NO_LOCATION, ON_THE_SHELF, BottleFilterForm, PantryFilterForm
 from .forms import (
     COMMON_SIZES_ML,
     BottleForm,
+    BottleMoveForm,
+    LocationDeleteForm,
+    LocationForm,
     NewProductForm,
     PantryItemForm,
     PickDetailsForm,
     TastingForm,
 )
-from .models import Bottle, PantryItem, Product, Tasting
+from .models import Bottle, Location, PantryItem, Product, Tasting
 
 
 def is_htmx_partial(request) -> bool:
@@ -457,3 +462,170 @@ def pantry_set_stock(request, pk):
     if request.headers.get("HX-Request") == "true":
         return render(request, "inventory/_pantry_row.html", {"item": item, "next": next_url})
     return redirect(next_url)
+
+
+# ---------------------------------------------------------------------------- locations (#10)
+
+
+def _safe_next(request, fallback):
+    next_url = request.POST.get("next") or request.GET.get("next") or ""
+    if url_has_allowed_host_and_scheme(
+        next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return next_url
+    return fallback
+
+
+def _in_several_households(user):
+    return user.households.count() > 1
+
+
+class LocationListView(HouseholdQuerysetMixin, ListView):
+    """Every location with its counts. Bottle counts are on-the-shelf bottles (sealed
+    or open), matching what the bottle list shows by default."""
+
+    model = Location
+    context_object_name = "locations"
+    template_name = "inventory/location_list.html"
+
+    def get_queryset(self):
+        on_shelf = Q(bottles__status__in=ON_THE_SHELF)
+        return (
+            super()
+            .get_queryset()
+            .select_related("household")
+            .annotate(
+                shelf_count=Count("bottles", filter=on_shelf, distinct=True),
+                pantry_count=Count("pantry_items", distinct=True),
+            )
+            .order_by(Lower("household__name"), Lower("name"))
+        )
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        user = self.request.user
+        bottles = scope_queryset(Bottle.objects.filter(location__isnull=True), user)
+        ctx["unplaced_count"] = bottles.filter(status__in=ON_THE_SHELF).count()
+        ctx["several_households"] = _in_several_households(user)
+        ctx["no_location"] = NO_LOCATION
+        return ctx
+
+
+class LocationCreateView(HouseholdCreateMixin, CreateView):
+    model = Location
+    form_class = LocationForm
+    template_name = "inventory/location_form.html"
+
+    def form_valid(self, form):
+        messages.success(self.request, f"Added {form.instance.name}.")
+        return super().form_valid(form)
+
+    def get_success_url(self):
+        return reverse("location_list")
+
+
+class LocationUpdateView(HouseholdWriteMixin, UpdateView):
+    model = Location
+    form_class = LocationForm
+    template_name = "inventory/location_form.html"
+
+    def form_valid(self, form):
+        messages.success(self.request, f"Renamed to {form.instance.name}.")
+        return super().form_valid(form)
+
+    def get_success_url(self):
+        return reverse("location_list")
+
+
+class LocationDeleteView(HouseholdWriteMixin, DeleteView):
+    """Delete a location after moving what's in it. Bottles are never deleted: they move
+    to another location in the same household, or to no location."""
+
+    model = Location
+    form_class = LocationDeleteForm
+    template_name = "inventory/location_confirm_delete.html"
+
+    def get_form_kwargs(self):
+        return {**super().get_form_kwargs(), "location": self.object}
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["bottle_count"] = self.object.bottles.count()
+        ctx["retired_count"] = self.object.bottles.exclude(status__in=ON_THE_SHELF).count()
+        ctx["pantry_count"] = self.object.pantry_items.count()
+        return ctx
+
+    def form_valid(self, form):
+        dest = form.cleaned_data["move_to"]
+        now = timezone.now()
+        location = self.object
+        with transaction.atomic():
+            bottles = location.bottles.update(location=dest, updated_at=now)
+            pantry = location.pantry_items.update(location=dest, updated_at=now)
+            location.delete()
+        where = dest.name if dest else "no location"
+        moved = []
+        if bottles:
+            moved.append(f"{bottles} bottle{pluralize(bottles)}")
+        if pantry:
+            moved.append(f"{pantry} pantry item{pluralize(pantry)}")
+        tail = f" Moved {' and '.join(moved)} to {where}." if moved else ""
+        messages.success(self.request, f"Deleted {location.name}.{tail}")
+        return redirect("location_list")
+
+
+def bottle_move(request):
+    """Bulk move (#10): tick bottles, pick a location, move them all at once.
+
+    GET takes the bottle list's filters (search, location, status...) to decide which
+    bottles to offer. POST keeps that query string, so errors re-show the same list,
+    and success goes back to the bottle list with those filters.
+    """
+    user = request.user
+    writable = scope_queryset(
+        Bottle.objects.select_related("product__category", "location", "household"),
+        user,
+        include_global=False,
+    )
+    several = _in_several_households(user)
+    locations = scope_queryset(Location.objects.select_related("household"), user).order_by(
+        Lower("household__name"), Lower("name")
+    )
+    data = request.POST if request.method == "POST" else None
+    initial = {}
+    if (to := request.GET.get("to", "")).isdigit():
+        initial["to_location"] = to
+    form = BottleMoveForm(data, bottles=writable, locations=locations, initial=initial)
+    if several:
+        form.fields["to_location"].label_from_instance = lambda loc: (
+            f"{loc.name} ({loc.household.name})"
+        )
+    query = request.GET.copy()
+    query.pop("to", None)
+    back = reverse("bottle_list") + (f"?{query.urlencode()}" if query else "")
+
+    if request.method == "POST" and form.is_valid():
+        chosen = form.cleaned_data["bottles"]
+        dest = form.cleaned_data["to_location"]
+        moved = Bottle.objects.filter(pk__in=[b.pk for b in chosen]).update(
+            location=dest, updated_at=timezone.now()
+        )
+        where = dest.name if dest else "no location"
+        messages.success(request, f"Moved {moved} bottle{pluralize(moved)} to {where}.")
+        return redirect(_safe_next(request, back))
+
+    filter_form = BottleFilterForm(request.GET, user=user)
+    shown = filter_form.filter(writable)
+    selected = set(request.POST.getlist("bottles")) if data else set()
+    return render(
+        request,
+        "inventory/bottle_move.html",
+        {
+            "form": form,
+            "filter_form": filter_form,
+            "bottles": shown,
+            "selected": selected,
+            "back": back,
+            "several_households": several,
+        },
+    )

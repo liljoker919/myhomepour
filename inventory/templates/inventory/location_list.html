@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Locations · myhomepour{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Locations</h1>
+  <a class="button" href="{% url 'location_add' %}">Add location</a>
+</div>
+
+{% if locations or unplaced_count %}
+  <ul class="location-list">
+    {% for loc in locations %}
+      {% if several_households %}{% ifchanged loc.household_id %}<li class="group-head">{{ loc.household.name }}</li>{% endifchanged %}{% endif %}
+      <li class="location-row">
+        <div class="location-main">
+          <a class="location-name" href="{% url 'bottle_list' %}?location={{ loc.pk }}">{{ loc.name }}</a>
+          <span class="bottle-meta">
+            <span>{{ loc.shelf_count }} bottle{{ loc.shelf_count|pluralize }}</span>
+            {% if loc.pantry_count %}<a href="{% url 'pantry_list' %}">{{ loc.pantry_count }} pantry item{{ loc.pantry_count|pluralize }}</a>{% endif %}
+          </span>
+        </div>
+        <span class="location-actions">
+          <a href="{% url 'bottle_move' %}?to={{ loc.pk }}" title="Move bottles to {{ loc.name }}">Move here</a>
+          <a href="{% url 'location_edit' loc.pk %}" aria-label="Rename {{ loc.name }}">Rename</a>
+        </span>
+      </li>
+    {% endfor %}
+    {% if unplaced_count %}
+      <li class="location-row unplaced">
+        <div class="location-main">
+          <a class="location-name" href="{% url 'bottle_list' %}?location={{ no_location }}">No location</a>
+          <span class="bottle-meta"><span>{{ unplaced_count }} bottle{{ unplaced_count|pluralize }}</span></span>
+        </div>
+        <span class="location-actions"><a href="{% url 'bottle_move' %}?location={{ no_location }}">Place them</a></span>
+      </li>
+    {% endif %}
+  </ul>
+  <p class="muted small">Bottle counts are bottles on the shelf (sealed or open).</p>
+{% else %}
+  <div class="empty card"><p>No locations yet.</p><p><a href="{% url 'location_add' %}">Add one</a>, like "Bar cart" or "Bourbon shelf".</p></div>
+{% endif %}
+{% endblock %}
