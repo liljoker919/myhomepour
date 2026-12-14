@@ -78,6 +78,10 @@ Tests need Postgres (they use the `db` service, or the Postgres service in CI).
   fixing bad data). Deleting a Household still cascades to everything it owns.
 - Links from household data to other household data use `on_delete=RESTRICT`, not
   `PROTECT`, so a used product can't be deleted alone but a household deletion works.
+- **Status/fill rules live in `inventory/rules.py`** (`status_change_error`, `apply_fill_rules`).
+  Every path that changes a bottle's status or fill (the form, quick controls) calls them,
+  so they can't disagree. An opened bottle can't be resealed; finishing stores
+  `remaining_before_finish`, and reopening restores it.
 - **Pours.** `Bottle.record_pour()` is the only code path that decrements `remaining_ml`.
 - **RecipeIngredient** targets exactly one of category, product or pantry_item. This is
   enforced by a DB CheckConstraint; keep it.

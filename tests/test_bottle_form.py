@@ -433,3 +433,61 @@ def test_detail_edit_button_opens_form(c, existing):
     page = html(c.get(reverse("bottle_detail", args=[existing.pk])))
     assert edit_url(existing) in page
     assert c.get(edit_url(existing)).status_code == 200
+
+
+# ---------------------------------------------------- status transitions (#36 review)
+
+
+def test_open_bottle_cannot_be_resealed(c, existing):
+    resp = c.post(edit_url(existing), bottle_data(product=existing.product_id, status="sealed"))
+    assert "An opened bottle can&#x27;t be resealed." in html(resp)
+    existing.refresh_from_db()
+    assert existing.status == "open" and existing.remaining_ml == 500  # not refilled
+
+
+def test_finished_bottle_cannot_be_resealed(c, make_bottle):
+    b = make_bottle("Done", status="finished", remaining_ml=0, opened_on=date(2026, 1, 1))
+    resp = c.post(edit_url(b), bottle_data(product=b.product_id, status="sealed"))
+    assert "can&#x27;t be resealed" in html(resp)
+
+
+def test_unopened_gift_can_be_marked_sealed(c, make_bottle):
+    b = make_bottle("Gift", status="gifted")
+    resp = c.post(edit_url(b), bottle_data(product=b.product_id, status="sealed"))
+    assert resp.status_code == 302
+    b.refresh_from_db()
+    assert b.status == "sealed" and b.remaining_ml == b.size_ml
+
+
+def test_finish_then_reopen_restores_previous_fill(c, existing):
+    common = {"product": existing.product_id, "opened_on": "2026-01-01"}
+    c.post(edit_url(existing), bottle_data(status="finished", **common))
+    existing.refresh_from_db()
+    assert existing.remaining_ml == 0 and existing.remaining_before_finish == 500
+
+    resp = c.post(edit_url(existing), bottle_data(status="open", **common), follow=True)
+    existing.refresh_from_db()
+    assert existing.status == "open" and existing.remaining_ml == 500
+    assert existing.remaining_before_finish is None
+    assert "fill controls" not in html(resp)
+
+
+def test_reopen_with_unknown_fill_stays_empty_with_note(c, make_bottle):
+    b = make_bottle("Imported empty", status="finished", remaining_ml=0, opened_on=date(2026, 1, 1))
+    resp = c.post(
+        edit_url(b),
+        bottle_data(product=b.product_id, status="open", opened_on="2026-01-01"),
+        follow=True,
+    )
+    b.refresh_from_db()
+    assert b.status == "open" and b.remaining_ml == 0
+    page = html(resp)
+    assert "Reopened with no fill level on record" in page and "fill controls" in page
+
+
+def test_reopen_restore_respects_smaller_size(c, existing):
+    common = {"product": existing.product_id, "opened_on": "2026-01-01"}
+    c.post(edit_url(existing), bottle_data(status="finished", **common))
+    c.post(edit_url(existing), bottle_data(status="open", size_ml="375", **common))
+    existing.refresh_from_db()
+    assert existing.remaining_ml == 375  # 500 restored, clamped to the new size

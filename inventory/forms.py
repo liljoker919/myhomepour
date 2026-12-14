@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from core.forms import HouseholdScopedFormMixin
 
+from . import rules
 from .filters import category_options
 from .models import Bottle, Category, PickDetails, Product
 
@@ -79,11 +80,7 @@ class BottleForm(HouseholdScopedFormMixin, forms.ModelForm):
         if not self.instance.pk:  # review flags are for fixing existing (imported) bottles
             del self.fields["needs_review"]
             del self.fields["review_note"]
-        self._original = (
-            {"status": self.instance.status, "size_ml": self.instance.size_ml}
-            if self.instance.pk
-            else None
-        )
+        self._original = rules.snapshot(self.instance)
 
     def clean_size_ml(self):
         size = self.cleaned_data["size_ml"]
@@ -96,23 +93,17 @@ class BottleForm(HouseholdScopedFormMixin, forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
-        if cleaned.get("status") == Bottle.Status.SEALED and cleaned.get("opened_on"):
+        status = cleaned.get("status")
+        if error := rules.status_change_error(self._original, status):
+            self.add_error("status", error)
+        elif status == Bottle.Status.SEALED and cleaned.get("opened_on"):
             self.add_error("opened_on", "A sealed bottle can't have an opened date.")
         return cleaned
 
     def apply_fill_rules(self, bottle):
-        """Keep remaining_ml consistent with size and status (no fill editing here)."""
-        size = bottle.size_ml
-        if self._original is None or bottle.status == Bottle.Status.SEALED:
-            bottle.remaining_ml = size  # new bottles start full; sealed means full
-        elif bottle.status == Bottle.Status.FINISHED:
-            bottle.remaining_ml = 0
-        else:
-            bottle.remaining_ml = min(bottle.remaining_ml, size)
-        was_sealed = self._original is None or self._original["status"] == Bottle.Status.SEALED
-        if bottle.status == Bottle.Status.OPEN and was_sealed and not bottle.opened_on:
-            bottle.opened_on = timezone.localdate()
-        return bottle
+        """Keep remaining_ml consistent with size and status (shared with #7's quick
+        controls via inventory.rules). Returns notes for the user."""
+        return rules.apply_fill_rules(bottle, self._original)
 
 
 class NewProductForm(forms.ModelForm):

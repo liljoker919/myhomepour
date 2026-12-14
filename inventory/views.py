@@ -142,11 +142,13 @@ class BottleFormViewMixin:
                 bottle.product = product
             if not self.editing:
                 fill_new_object(bottle, request)
-            form.apply_fill_rules(bottle)
+            notes = form.apply_fill_rules(bottle)
             bottle.save()
             self.save_pick(bottle, extra["pick_form"])
         verb = "Saved" if self.editing else "Added"
         messages.success(request, f"{verb} {bottle.product.name}.")
+        for note in notes:
+            messages.warning(request, note)
         return redirect("bottle_detail", pk=bottle.pk)
 
     def save_pick(self, bottle, pick_form):

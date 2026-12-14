@@ -157,6 +157,12 @@ class Bottle(TimeStampedModel):
     remaining_ml = models.PositiveIntegerField(
         blank=True, help_text="Defaults to the bottle size. Drives the fill label."
     )
+    remaining_before_finish = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        editable=False,
+        help_text="remaining_ml when the bottle was marked finished, restored if reopened.",
+    )
     location = models.ForeignKey(
         Location, on_delete=models.SET_NULL, null=True, blank=True, related_name="bottles"
     )

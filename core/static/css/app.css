@@ -34,6 +34,7 @@ main { max-width: 960px; margin: 0 auto; padding: var(--gap); }
   background: var(--surface); margin-bottom: .5rem; }
 .messages .success { border-color: var(--ok); }
 .messages .error { border-color: var(--error); }
+.messages .warning { border-color: var(--accent); }
 
 form p { margin: 0 0 1rem; }
 label { display: block; font-weight: 600; margin-bottom: .25rem; }
