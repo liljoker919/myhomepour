@@ -1,0 +1,2 @@
+{# Nav link to the review queue, shown only while something is flagged. Also sent out-of-band after "Mark reviewed". #}
+<span id="nav-review"{% if oob %} hx-swap-oob="true"{% endif %}>{% with n=review_count %}{% if n %}<a href="{% url 'review_queue' %}">Review <span class="count-badge" aria-label="{{ n }} to review">{{ n }}</span></a>{% endif %}{% endwith %}</span>

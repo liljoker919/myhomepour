@@ -1,0 +1,1 @@
+<p id="review-summary" class="muted"{% if oob %} hx-swap-oob="true"{% endif %}>{% with n=review_count %}{% if n %}{{ n }} to review. Fix what's wrong (Edit), then mark it reviewed.{% else %}All caught up: nothing is flagged for review.{% endif %}{% endwith %}</p>
