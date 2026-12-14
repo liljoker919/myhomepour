@@ -1,0 +1,19 @@
+{% load inventory_tags %}{# Product-level facts. Pass bottle= to show that bottle's own proof. #}
+<dl class="facts">
+  <dt>Category</dt><dd>{{ product.category }}</dd>
+  {% if product.style %}<dt>Style</dt><dd>{{ product.style }}</dd>{% endif %}
+  {% if bottle %}
+    {% if bottle.effective_proof %}
+      <dt>Proof</dt><dd>{{ bottle.effective_proof|proof }}{% if bottle.proof is None %} <span class="muted">(product default)</span>{% endif %}</dd>
+    {% endif %}
+  {% elif product.default_proof %}
+    <dt>Usual proof</dt><dd>{{ product.default_proof|proof }}</dd>
+  {% endif %}
+  {% if product.age_years %}<dt>Age</dt><dd>{{ product.age_years }} years</dd>{% endif %}
+  {% if product.brand %}<dt>Brand</dt><dd>{{ product.brand }}</dd>{% endif %}
+  {% if product.distillery %}<dt>Distillery</dt><dd>{{ product.distillery }}</dd>{% endif %}
+  {% if product.mashbill %}<dt>Mashbill</dt><dd>{{ product.mashbill }}</dd>{% endif %}
+  {% if product.is_bottled_in_bond or product.is_barrel_proof %}
+    <dt>Also</dt><dd>{% if product.is_bottled_in_bond %}Bottled in bond{% endif %}{% if product.is_bottled_in_bond and product.is_barrel_proof %} · {% endif %}{% if product.is_barrel_proof %}Barrel proof{% endif %}</dd>
+  {% endif %}
+</dl>

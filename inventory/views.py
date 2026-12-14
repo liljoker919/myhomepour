@@ -33,6 +33,7 @@ from .forms import (
     NewProductForm,
     PantryItemForm,
     PickDetailsForm,
+    ProductForm,
     TastingForm,
 )
 from .models import Bottle, Location, PantryItem, Product, Tasting
@@ -630,3 +631,54 @@ def bottle_move(request):
             "several_households": several,
         },
     )
+
+
+# ---------------------------------------------------------------------------- products (#30)
+
+
+class ProductDetailView(HouseholdQuerysetMixin, DetailView):
+    """A product and every bottle of it in the user's households. Shared catalog
+    products (household=NULL) can be viewed but not edited."""
+
+    model = Product
+    template_name = "inventory/product_detail.html"
+
+    def get_queryset(self):
+        return super().get_queryset().select_related("category__parent", "household")
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        product = self.object
+        bottles = scope_queryset(product.bottles.all(), self.request.user).select_related(
+            "location", "pick_details"
+        )
+        on_shelf = [b for b in bottles if b.status in ON_THE_SHELF]
+        ctx["bottles"] = on_shelf + [b for b in bottles if b.status not in ON_THE_SHELF]
+        ctx["on_shelf_count"] = len(on_shelf)
+        ctx["can_edit"] = product.household_id is not None
+        return ctx
+
+
+class ProductUpdateView(HouseholdWriteMixin, UpdateView):
+    """Edit product-level facts. Write-safe: shared catalog products are a 404."""
+
+    model = Product
+    form_class = ProductForm
+    template_name = "inventory/product_form.html"
+
+    def get_queryset(self):
+        return super().get_queryset().select_related("category")
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        bottles = self.object.bottles.all()
+        ctx["bottle_count"] = bottles.count()
+        ctx["inherits_proof_count"] = bottles.filter(proof__isnull=True).count()
+        return ctx
+
+    def form_valid(self, form):
+        messages.success(self.request, f"Saved {form.instance.name}.")
+        return super().form_valid(form)
+
+    def get_success_url(self):
+        return reverse("product_detail", args=[self.object.pk])

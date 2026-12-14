@@ -26,6 +26,8 @@ urlpatterns = [
     path("locations/add/", views.LocationCreateView.as_view(), name="location_add"),
     path("locations/<int:pk>/edit/", views.LocationUpdateView.as_view(), name="location_edit"),
     path("locations/<int:pk>/delete/", views.LocationDeleteView.as_view(), name="location_delete"),
+    path("products/<int:pk>/", views.ProductDetailView.as_view(), name="product_detail"),
+    path("products/<int:pk>/edit/", views.ProductUpdateView.as_view(), name="product_edit"),
     # htmx product picker partials for the bottle form
     path("products/search/", views.product_search, name="product_search"),
     path("products/picker/", views.product_picker, name="product_picker"),
