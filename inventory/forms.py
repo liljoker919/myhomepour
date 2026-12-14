@@ -11,7 +11,7 @@ from core.forms import HouseholdScopedFormMixin
 
 from . import rules
 from .filters import category_options
-from .models import Bottle, Category, PickDetails, Product
+from .models import Bottle, Category, PickDetails, Product, Tasting
 
 MIN_PROOF, MAX_PROOF = Decimal("1"), Decimal("200")
 MIN_SIZE_ML, MAX_SIZE_ML = 50, 4500
@@ -186,3 +186,45 @@ class PickDetailsForm(forms.ModelForm):
         # Copy the data onto the instance, but skip model validation: the bottle FK is
         # attached on save (the bottle may not exist yet).
         self.instance = construct_instance(self, self.instance, self._meta.fields)
+
+
+class TastingForm(forms.ModelForm):
+    """Notes on one tasting (#8). Several per bottle, so an open bottle's change shows."""
+
+    class Meta:
+        model = Tasting
+        fields = ["tasted_on", "rating", "nose", "palate", "finish", "notes"]
+        widgets = {
+            "tasted_on": DATE_WIDGET,
+            "rating": forms.NumberInput(attrs={"min": 0, "max": 100, "inputmode": "numeric"}),
+            "nose": forms.Textarea(attrs={"rows": 2}),
+            "palate": forms.Textarea(attrs={"rows": 2}),
+            "finish": forms.Textarea(attrs={"rows": 2}),
+            "notes": forms.Textarea(attrs={"rows": 3}),
+        }
+        labels = {"tasted_on": "Tasted on", "rating": "Rating"}
+        help_texts = {"rating": "0–100. Leave blank to skip."}
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("label_suffix", "")
+        super().__init__(*args, **kwargs)
+        self.fields["tasted_on"].validators.append(validate_not_future)
+        rating_error = "Rating must be a whole number from 0 to 100."
+        self.fields["rating"] = forms.IntegerField(
+            label="Rating",
+            required=False,
+            min_value=0,
+            max_value=100,
+            help_text=self.fields["rating"].help_text,
+            widget=self.fields["rating"].widget,
+            error_messages={k: rating_error for k in ("min_value", "max_value", "invalid")},
+        )
+
+    def clean(self):
+        cleaned = super().clean()
+        has_text = any(
+            (cleaned.get(f) or "").strip() for f in ("nose", "palate", "finish", "notes")
+        )
+        if cleaned.get("rating") is None and not has_text and not self.errors:
+            raise forms.ValidationError("Add a rating or at least one note.")
+        return cleaned

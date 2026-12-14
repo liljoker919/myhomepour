@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Delete tasting · myhomepour{% endblock %}
+{% block content %}
+<div class="narrow card">
+  <h1>Delete this tasting?</h1>
+  <p>{{ bottle.product.name }}, tasted {{ object.tasted_on|date:"M j, Y" }}{% if object.rating is not None %} · rated {{ object.rating }}/100{% endif %}.</p>
+  <p class="muted">The bottle stays; only these notes are removed. This can't be undone.</p>
+  <form method="post" class="form-actions">
+    {% csrf_token %}
+    <button type="submit" class="danger">Delete tasting</button>
+    <a href="{% url 'tasting_edit' object.pk %}">Cancel</a>
+  </form>
+</div>
+{% endblock %}
