@@ -72,8 +72,14 @@
   {% endif %}
 </div>
 
-<section class="tastings">
-  <h2>Tastings</h2>
+<section class="tastings" id="tastings">
+  <div class="section-head">
+    <h2>Tastings</h2>
+    <a class="button" href="{% url 'tasting_add' bottle.pk %}">Add tasting</a>
+  </div>
+  {% if average_rating is not None %}
+    <p class="average-rating">Average rating <strong>{{ average_rating }}</strong><span class="muted">/100 from {{ rating_count }} rating{{ rating_count|pluralize }}</span></p>
+  {% endif %}
   {% for t in tastings %}
     <article class="tasting card">
       <header>
@@ -87,6 +93,9 @@
         {% if t.finish %}<dt>Finish</dt><dd>{{ t.finish|linebreaksbr }}</dd>{% endif %}
         {% if t.notes %}<dt>Notes</dt><dd>{{ t.notes|linebreaksbr }}</dd>{% endif %}
       </dl>
+      {% if t.user_id == request.user.pk %}
+        <p class="tasting-actions"><a href="{% url 'tasting_edit' t.pk %}">Edit</a> <a class="danger-link" href="{% url 'tasting_delete' t.pk %}">Delete</a></p>
+      {% endif %}
     </article>
   {% empty %}
     <p class="muted">No tastings yet.</p>

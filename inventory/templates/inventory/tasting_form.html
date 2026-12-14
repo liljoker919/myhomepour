@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{% if object %}Edit tasting{% else %}Add tasting{% endif %} · {{ bottle.product.name }} · myhomepour{% endblock %}
+{% block content %}
+<p class="back"><a href="{% url 'bottle_detail' bottle.pk %}#tastings">&larr; {{ bottle.product.name }}</a></p>
+<h1>{% if object %}Edit tasting{% else %}Add tasting{% endif %}</h1>
+
+<form method="post" class="tasting-form card" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<ul class="errorlist">{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+  <div class="form-grid">
+    {% include "includes/field.html" with field=form.tasted_on %}
+    {% include "includes/field.html" with field=form.rating %}
+  </div>
+  {% include "includes/field.html" with field=form.nose %}
+  {% include "includes/field.html" with field=form.palate %}
+  {% include "includes/field.html" with field=form.finish %}
+  {% include "includes/field.html" with field=form.notes %}
+  <p class="form-actions">
+    <button type="submit">{% if object %}Save changes{% else %}Add tasting{% endif %}</button>
+    <a href="{% url 'bottle_detail' bottle.pk %}#tastings">Cancel</a>
+    {% if object %}<a class="danger-link" href="{% url 'tasting_delete' object.pk %}">Delete</a>{% endif %}
+  </p>
+</form>
+{% endblock %}

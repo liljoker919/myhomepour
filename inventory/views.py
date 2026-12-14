@@ -8,12 +8,13 @@ from django.urls import reverse
 from django.utils.cache import patch_vary_headers
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
-from django.views.generic import CreateView, DetailView, ListView, UpdateView
+from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
 from core.mixins import (
     HouseholdCreateMixin,
     HouseholdQuerysetMixin,
     HouseholdWriteMixin,
+    ParentObjectMixin,
     fill_new_object,
     get_scoped_object_or_404,
 )
@@ -21,7 +22,7 @@ from core.scoping import scope_queryset
 
 from . import rules
 from .filters import DEFAULT_SORT, BottleFilterForm
-from .forms import COMMON_SIZES_ML, BottleForm, NewProductForm, PickDetailsForm
+from .forms import COMMON_SIZES_ML, BottleForm, NewProductForm, PickDetailsForm, TastingForm
 from .models import Bottle, Product, Tasting
 
 
@@ -83,7 +84,14 @@ class BottleDetailView(HouseholdQuerysetMixin, DetailView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx["tastings"] = self.object.tastings.all()  # newest first (Tasting.Meta.ordering)
+        tastings = list(self.object.tastings.all())  # newest first (Tasting.Meta.ordering)
+        ratings = [t.rating for t in tastings if t.rating is not None]
+        ctx["tastings"] = tastings
+        ctx["rating_count"] = len(ratings)
+        # Half up (86.5 -> 87); round() would give the even neighbour.
+        ctx["average_rating"] = (
+            (2 * sum(ratings) + len(ratings)) // (2 * len(ratings)) if ratings else None
+        )
         return ctx
 
 
@@ -302,3 +310,64 @@ def bottle_set_status(request, pk):
     if status not in Bottle.Status.values:
         return HttpResponseBadRequest("Unknown status.")
     return _quick_update(request, pk, lambda b: rules.change_status(b, status))
+
+
+# ---------------------------------------------------------------------------- tastings (#8)
+
+
+class TastingCreateView(ParentObjectMixin, HouseholdCreateMixin, CreateView):
+    """Add a tasting from the bottle page. The bottle lookup is write-safe."""
+
+    model = Tasting
+    form_class = TastingForm
+    parent_model = Bottle
+    parent_field = "bottle"
+    parent_url_kwarg = "bottle_pk"
+    template_name = "inventory/tasting_form.html"
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(bottle=self.parent, **kwargs)
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        messages.success(self.request, "Tasting added.")
+        return response
+
+    def get_success_url(self):
+        return reverse("bottle_detail", args=[self.parent.pk]) + "#tastings"
+
+
+class OwnTastingMixin(HouseholdWriteMixin):
+    """Only the person who wrote a tasting can edit or delete it: anyone else gets a 404."""
+
+    model = Tasting
+
+    def get_queryset(self):
+        return (
+            super().get_queryset().filter(user=self.request.user).select_related("bottle__product")
+        )
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(bottle=self.object.bottle, **kwargs)
+
+    def get_success_url(self):
+        return reverse("bottle_detail", args=[self.object.bottle_id]) + "#tastings"
+
+
+class TastingUpdateView(OwnTastingMixin, UpdateView):
+    form_class = TastingForm
+    template_name = "inventory/tasting_form.html"
+
+    def form_valid(self, form):
+        messages.success(self.request, "Tasting updated.")
+        return super().form_valid(form)
+
+
+class TastingDeleteView(OwnTastingMixin, DeleteView):
+    """Tastings can be deleted (bottles can't). GET shows a confirm page, POST deletes."""
+
+    template_name = "inventory/tasting_confirm_delete.html"
+
+    def form_valid(self, form):
+        messages.success(self.request, "Tasting deleted.")
+        return super().form_valid(form)
