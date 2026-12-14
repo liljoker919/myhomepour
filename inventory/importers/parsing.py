@@ -388,3 +388,30 @@ def id_key_base(row_id: str) -> str:
 
 def unit_key(base: str, unit_index: int) -> str:
     return f"{base}:{unit_index}"
+
+
+# Exports (#13) write each row's import key as its ID, so re-importing an export (or
+# the original sheet) finds the same keys. Rows made in the app have "app:<uuid hex>"
+# (see inventory.models.new_app_key).
+FULL_KEY_RE = re.compile(r"^(?:(?:id:.+|h:[0-9a-f]{20}):\d+|app:[0-9a-f]{32})$")
+
+
+def full_key(row_id: str) -> str | None:
+    """The ID verbatim when it's already a complete import key, else None."""
+    row_id = row_id.strip()
+    return row_id if FULL_KEY_RE.match(row_id) else None
+
+
+# Spreadsheet apps run cells starting with these as formulas. Exports prefix them with
+# an apostrophe; imports remove it again so the round trip is exact.
+FORMULA_PREFIXES = ("=", "+", "@")
+
+
+def escape_cell(value: str) -> str:
+    return f"'{value}" if value.startswith(FORMULA_PREFIXES) else value
+
+
+def unescape_cell(value: str) -> str:
+    if value.startswith("'") and value[1:].startswith(FORMULA_PREFIXES):
+        return value[1:]
+    return value

@@ -38,6 +38,7 @@
 <div id="results" aria-live="polite">
   {% include "inventory/_bottle_results.html" %}
 </div>
+<p class="export-link muted small"><a href="{% url 'inventory_export' %}" download>Download a CSV backup</a> of all bottles and pantry items in {{ request.household.name }}. It re-imports without duplicates.</p>
 <script>
   // Keep pushed URLs short and bookmarkable: drop empty filters and the default sort.
   document.addEventListener("htmx:configRequest", (event) => {

@@ -5,8 +5,10 @@ Notes, and optionally ID. See inventory/importers/parsing.py for the parsing rul
 
 Idempotent: each Bottle unit gets a stable import key (ID + unit index, or a
 normalized content hash + unit index when the CSV has no ID). Rows whose key
-already exists are skipped. --dry-run runs everything in a transaction and rolls
-it back, so it reports exactly what a real run would create.
+already exists are skipped. An ID that is already a complete key (as written by
+the CSV export, #13) is used verbatim, so an export re-imports as a no-op.
+--dry-run runs everything in a transaction and rolls it back, so it reports
+exactly what a real run would create.
 """
 
 import csv
@@ -146,7 +148,10 @@ class InventoryImporter:
                 )
             rows = []
             for i, raw in enumerate(reader, start=2):  # row 1 is the header
-                row = {(k or "").strip().lower(): (v or "").strip() for k, v in raw.items()}
+                row = {
+                    (k or "").strip().lower(): p.unescape_cell((v or "").strip())
+                    for k, v in raw.items()
+                }
                 if not any(row.values()):
                     continue
                 rows.append((i, row))
@@ -182,7 +187,11 @@ class InventoryImporter:
             return
 
         row_id = row.get("id", "") if self.has_id_column else ""
-        if row_id:
+        exact_key = p.full_key(row_id) if row_id else None
+        key_base = None
+        if exact_key:
+            pass  # an exported row: its ID is the complete key (see parsing.full_key)
+        elif row_id:
             key_base = p.id_key_base(row_id)
         else:
             sig = (normalize_name(name), normalize_name(category_raw), normalize_name(style))
@@ -202,7 +211,8 @@ class InventoryImporter:
         review = p.review_reason(name, style, notes)
 
         if p.is_pantry_category(category_raw):
-            self._import_pantry(row_no, row, key_base, qty, review)
+            key = exact_key or p.unit_key(key_base, 1)
+            self._import_pantry(row_no, row, key, qty, review)
         else:
             if qty == 0:
                 self.report.warnings.append(f"row {row_no}: {name} has Qty 0, skipped")
@@ -211,20 +221,32 @@ class InventoryImporter:
                 if qty_ok:
                     self.report.warnings.append(f"row {row_no}: {name} has no Qty, assumed 1")
                 qty = 1
-            self._import_bottles(row_no, row, key_base, qty, review)
+            if exact_key:
+                if qty != 1:
+                    self.report.warnings.append(
+                        f"row {row_no}: {name} has the exported ID {exact_key} but Qty {qty}; "
+                        "an exported row is one bottle, so imported 1"
+                    )
+                keys = [exact_key]
+            else:
+                keys = [p.unit_key(key_base, i) for i in range(1, qty + 1)]
+            self._import_bottles(row_no, row, keys, review)
 
-    def _import_bottles(self, row_no, row, key_base, qty, review):
+    def _existing_keys(self, model, keys) -> set[str]:
+        return set(
+            model.objects.filter(household=self.household, import_key__in=keys).values_list(
+                "import_key", flat=True
+            )
+        )
+
+    def _import_bottles(self, row_no, row, keys, review):
         name = row["bottle"]
         category_raw = row.get("category", "")
         style = row.get("style", "")
         notes = row.get("notes", "")
 
-        keys = [p.unit_key(key_base, i) for i in range(1, qty + 1)]
-        existing = set(
-            Bottle.objects.filter(household=self.household, import_key__in=keys).values_list(
-                "import_key", flat=True
-            )
-        )
+        qty = len(keys)
+        existing = self._existing_keys(Bottle, keys)
         self.report.bottles_skipped += len(existing)
         if len(existing) == len(keys):
             return
@@ -322,11 +344,10 @@ class InventoryImporter:
                     p_note(row_no, name, f"signals: {', '.join(pick.signals)}")
                 )
 
-    def _import_pantry(self, row_no, row, key_base, qty, review):
+    def _import_pantry(self, row_no, row, key, qty, review):
         name = row["bottle"]
         notes = row.get("notes", "")
-        key = p.unit_key(key_base, 1)
-        if PantryItem.objects.filter(household=self.household, import_key=key).exists():
+        if self._existing_keys(PantryItem, [key]):
             self.report.pantry_skipped += 1
             return
 
@@ -337,6 +358,7 @@ class InventoryImporter:
             quantity = f"{qty} × {size}" if size else str(qty)
         else:
             quantity = size or (str(qty) if qty else "")
+        quantity = row.get("quantity") or quantity  # exports carry the item's own text
         location_name = p.split_locations(row.get("location", ""), 1)[0][0]
         kind = p.pantry_kind(row.get("category", ""), row.get("style", ""))
         if review:

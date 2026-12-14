@@ -1,0 +1,343 @@
+"""#13 CSV export: a backup that round-trips through import_inventory."""
+
+import csv
+import io
+from decimal import Decimal
+
+import pytest
+from django.core.management import call_command
+from django.urls import reverse
+
+from accounts.models import Household, HouseholdMembership
+from inventory.exporters.csv_inventory import COLUMNS, write_csv
+from inventory.importers import parsing as p
+from inventory.importers.csv_inventory import InventoryImporter
+from inventory.models import Bottle, PantryItem, Product
+
+pytestmark = pytest.mark.django_db
+
+
+def run(path, household_name="Test House", **kwargs):
+    return InventoryImporter(household_name=household_name, **kwargs).run(path)
+
+
+def export_text(household) -> str:
+    buf = io.StringIO()
+    write_csv(household, buf)
+    return buf.getvalue()
+
+
+def export_file(household, tmp_path, name="export.csv"):
+    path = tmp_path / name
+    path.write_text(export_text(household), encoding="utf-8")
+    return path
+
+
+def rows(text) -> list[dict]:
+    return list(csv.DictReader(io.StringIO(text)))
+
+
+def created(report) -> int:
+    return report.bottles_created + report.pantry_created + report.products_created
+
+
+@pytest.fixture
+def imported(sample_csv, household):
+    run(sample_csv)
+    return household
+
+
+# ------------------------------------------------------------------------- contents
+
+
+def test_header_and_one_row_per_bottle_and_pantry_item(imported):
+    out = rows(export_text(imported))
+    assert list(out[0]) == COLUMNS
+    assert sum(r["Type"] == "bottle" for r in out) == Bottle.objects.count() == 10
+    assert sum(r["Type"] == "pantry" for r in out) == PantryItem.objects.count() == 3
+    assert all(r["Qty"] == "1" for r in out)
+    ids = [r["ID"] for r in out]
+    assert all(ids) and len(set(ids)) == len(ids)
+
+
+def test_ids_are_the_stored_import_keys(imported):
+    out = {r["ID"] for r in rows(export_text(imported))}
+    keys = set(Bottle.objects.values_list("import_key", flat=True)) | set(
+        PantryItem.objects.values_list("import_key", flat=True)
+    )
+    assert out == keys
+    assert all(k.startswith("h:") for k in keys)  # the sample has no ID column: hash keys
+
+
+def test_pick_details_fill_and_status(imported):
+    out = {r["Bottle"]: r for r in rows(export_text(imported))}
+    pick = out["Millpond Single Barrel"]
+    assert pick["Store pick"] == "yes"
+    assert pick["Store"] == "Lakeside ABC"
+    assert pick["Pick name"] == "Lakeside ABC 2025"
+    assert pick["Barrel"] == "1142"
+    assert pick["Warehouse"] == "K"
+    assert pick["Bottled on"] == "2025-03-14"
+    assert pick["Proof"] == "118.4"
+    assert pick["Sipping only"] == "yes"
+
+    rye = out["Harbor Light Rye"]
+    assert (rye["Status"], rye["Fill"], rye["Remaining ml"]) == ("Open", "½", "375")
+    assert out["Cedar Ridge Small Batch"]["Store pick"] == "no"
+    assert out["Cedar Ridge Small Batch"]["Pick name"] == ""
+    assert out["Cedar Ridge Small Batch (375 ml)"]["Size ml"] == "375"
+
+
+def test_whole_number_proof_is_plain(household, make_bottle):
+    make_bottle(proof=Decimal("100.00"))
+    assert rows(export_text(household))[0]["Proof"] == "100"
+
+
+def test_pantry_columns(imported):
+    out = {r["Bottle"]: r for r in rows(export_text(imported))}
+    hibiscus = out["Dried hibiscus"]
+    assert (hibiscus["Type"], hibiscus["Category"], hibiscus["Quantity"]) == (
+        "pantry",
+        "Pantry",
+        "4 oz",
+    )
+    assert hibiscus["In stock"] == "yes"
+    assert out["Sparkle Light Tonic Water"]["Category"] == "Mixer"
+
+
+def test_only_the_given_household(imported, other_household, make_bottle):
+    make_bottle("Not Mine", hh=other_household)
+    assert "Not Mine" not in export_text(imported)
+    assert "Not Mine" in export_text(other_household)
+
+
+# ----------------------------------------------------------------------- round trip
+
+
+def test_dry_run_import_of_a_fresh_export_creates_nothing(imported, tmp_path):
+    path = export_file(imported, tmp_path)
+    report = run(path, dry_run=True)
+    assert created(report) == 0
+    assert report.bottles_skipped == 10 and report.pantry_skipped == 3
+
+
+def test_real_import_of_an_export_changes_nothing(imported, tmp_path):
+    before = sorted(Bottle.objects.values_list("pk", "import_key", "status", "remaining_ml"))
+    report = run(export_file(imported, tmp_path))
+    assert created(report) == 0 and report.locations_created == 0
+    assert sorted(Bottle.objects.values_list("pk", "import_key", "status", "remaining_ml")) == (
+        before
+    )
+    assert PantryItem.objects.count() == 3
+
+
+def test_restore_into_an_empty_household(imported, tmp_path):
+    path = export_file(imported, tmp_path)
+    report = run(path, household_name="Restored")
+    restored = Household.objects.get(name="Restored")
+    assert report.bottles_created == 10 and report.pantry_created == 3
+    assert report.products_created == 8  # the 375 ml shares its product, as in the sheet
+
+    def facts(hh):
+        return sorted(
+            Bottle.objects.filter(household=hh).values_list(
+                "import_key", "product__name", "size_ml", "proof", "location__name"
+            )
+        )
+
+    assert facts(restored) == facts(imported)
+    assert PantryItem.objects.get(household=restored, name="Dried hibiscus").quantity == "4 oz"
+
+    # The restored household re-imports its own export, the original export and
+    # the original sheet (hash keys) without duplicates.
+    again = export_file(restored, tmp_path, "again.csv")
+    assert {r["ID"] for r in rows(again.read_text(encoding="utf-8"))} == {
+        r["ID"] for r in rows(path.read_text(encoding="utf-8"))
+    }
+    for source in (again, path):
+        assert created(run(source, household_name="Restored")) == 0
+
+
+def test_original_sheet_after_restore_creates_nothing(imported, tmp_path, sample_csv):
+    run(export_file(imported, tmp_path), household_name="Restored")
+    assert created(run(sample_csv, household_name="Restored")) == 0
+
+
+def test_sheet_with_id_column_round_trips(household, tmp_path):
+    sheet = tmp_path / "sheet.csv"
+    sheet.write_text(
+        "ID,Bottle,Category,Style,Proof,Qty,Location,Notes\n"
+        "B-7,Fake Twin Bourbon,Bourbon,Standard,90,2,Shelf,\n"
+        "P-1,Fake Orange Bitters,Bitters,,,1,Shelf,\n",
+        encoding="utf-8",
+    )
+    run(sheet)
+    keys = set(Bottle.objects.values_list("import_key", flat=True))
+    assert keys == {"id:B-7:1", "id:B-7:2"}
+
+    out = export_file(household, tmp_path)
+    assert {r["ID"] for r in rows(out.read_text(encoding="utf-8"))} >= keys
+    assert created(run(out)) == 0
+    assert created(run(sheet)) == 0
+    report = run(out, household_name="Restored")
+    assert (report.bottles_created, report.pantry_created) == (2, 1)
+    assert created(run(sheet, household_name="Restored")) == 0
+
+
+def test_rows_made_in_the_app_round_trip(household, make_bottle, tmp_path):
+    made = make_bottle("App Made", size_ml=1000, notes="from the form")
+    item = PantryItem.objects.create(household=household, name="Fake Cherry Syrup")
+    assert p.full_key(made.import_key) and p.full_key(item.import_key)
+
+    path = export_file(household, tmp_path)
+    assert created(run(path, dry_run=True)) == 0
+
+    run(path, household_name="Restored")
+    restored = Bottle.objects.get(household__name="Restored")
+    assert (restored.import_key, restored.size_ml, restored.notes) == (
+        made.import_key,
+        1000,
+        "from the form",
+    )
+    # A bottle made later in the restored household gets its own key, so the next
+    # export can't list two bottles under one ID.
+    later = Bottle.objects.create(
+        household=restored.household, product=restored.product, notes="later"
+    )
+    assert later.import_key != restored.import_key
+
+
+def test_import_keys_are_set_on_create_and_unique():
+    a, b = Bottle(import_key=""), Bottle(import_key="")
+    from inventory.models import new_app_key
+
+    assert new_app_key() != new_app_key()
+    assert len(new_app_key()) <= Bottle._meta.get_field("import_key").max_length
+    assert a.import_key == b.import_key == ""  # only save() assigns one
+
+
+def test_exported_key_with_qty_above_one_imports_one_bottle(household, make_bottle, tmp_path):
+    key = make_bottle("Only One").import_key
+    sheet = tmp_path / "edited.csv"
+    sheet.write_text(
+        f"ID,Bottle,Category,Style,Proof,Qty,Location,Notes\n{key},Only One,Bourbon,,,3,,\n",
+        encoding="utf-8",
+    )
+    report = run(sheet, household_name="Restored")
+    assert report.bottles_created == 1
+    assert any("Qty 3" in w for w in report.warnings)
+
+
+def test_ids_that_only_look_like_keys_are_sheet_ids():
+    assert p.full_key("h:0123456789abcdef0123:2") == "h:0123456789abcdef0123:2"
+    assert p.full_key("id:b-7:1") == "id:b-7:1"
+    assert p.full_key("app:" + "a" * 32) == "app:" + "a" * 32
+    for sheet_id in ("B-7", "app:12", "h:xyz:1", "id:b-7", "app:" + "A" * 32):
+        assert p.full_key(sheet_id) is None
+
+
+# --------------------------------------------------------------- formula escaping
+
+
+@pytest.mark.parametrize(
+    "text", ['=HYPERLINK("http://x")', "+1 bonus", "@SUM(A1)", "-ish", "'quoted", "plain"]
+)
+def test_escape_round_trip(text):
+    assert p.unescape_cell(p.escape_cell(text)) == text
+
+
+def test_formula_cells_are_escaped_and_restored(household, make_bottle, tmp_path):
+    make_bottle("=Evil Bourbon", notes='=HYPERLINK("http://example.invalid")')
+    text = export_text(household)
+    row = rows(text)[0]
+    assert row["Bottle"] == "'=Evil Bourbon"
+    assert row["Notes"].startswith("'=")
+    assert "\n=" not in text and ",=" not in text
+
+    path = tmp_path / "x.csv"
+    path.write_text(text, encoding="utf-8")
+    run(path, household_name="Restored")
+    restored = Bottle.objects.get(household__name="Restored")
+    assert restored.product.name == "=Evil Bourbon"
+    assert restored.notes == '=HYPERLINK("http://example.invalid")'
+
+
+# ---------------------------------------------------------------------------- view
+
+
+@pytest.fixture
+def c(client, user):
+    client.force_login(user)
+    return client
+
+
+URL = reverse("inventory_export")
+
+
+def test_view_requires_login(client, imported):
+    response = client.get(URL)
+    assert response.status_code == 302 and "login" in response["Location"]
+
+
+def test_view_downloads_the_current_household(c, imported, other_household, make_bottle):
+    make_bottle("Not Mine", hh=other_household)
+    response = c.get(URL)
+    assert response.status_code == 200
+    assert response["Content-Type"].startswith("text/csv")
+    assert response["Cache-Control"] == "no-store"
+    disposition = response["Content-Disposition"]
+    assert disposition.startswith('attachment; filename="myhomepour-test-house-')
+    assert disposition.endswith('.csv"')
+    body = response.content.decode("utf-8")
+    assert body.startswith("﻿ID,Bottle,")
+    assert "Millpond Single Barrel" in body and "Not Mine" not in body
+
+
+def test_view_other_household_of_the_user(c, user, other_household, make_bottle):
+    make_bottle("Theirs", hh=other_household)
+    assert c.get(URL, {"household": other_household.pk}).status_code == 404
+    HouseholdMembership.objects.create(user=user, household=other_household, role="member")
+    response = c.get(URL, {"household": other_household.pk})
+    assert response.status_code == 200 and b"Theirs" in response.content
+    assert "other-house" in response["Content-Disposition"]
+
+
+def test_view_bad_household_param(c, imported):
+    assert c.get(URL, {"household": "abc"}).status_code == 400
+    assert c.get(URL, {"household": "999999"}).status_code == 404
+
+
+def test_view_superuser_gets_no_extra_households(client, imported, other_household, user):
+    user.is_superuser = True
+    user.save()
+    client.force_login(user)
+    assert client.get(URL, {"household": other_household.pk}).status_code == 404
+
+
+def test_view_export_reimports_as_no_op(c, imported, tmp_path):
+    path = tmp_path / "download.csv"
+    path.write_bytes(c.get(URL).content)
+    assert created(run(path, dry_run=True)) == 0
+
+
+def test_bottle_list_links_to_the_export(c, imported):
+    assert URL in c.get(reverse("bottle_list")).content.decode()
+
+
+# ------------------------------------------------------------------------- command
+
+
+def test_command_writes_a_file(imported, tmp_path):
+    out = tmp_path / "backup.csv"
+    err = io.StringIO()
+    call_command("export_inventory", "--household", "test house", "-o", str(out), stderr=err)
+    assert out.read_bytes().startswith(b"\xef\xbb\xbfID,")
+    assert "Exported 13 rows for Test House" in err.getvalue()
+    assert created(run(out, dry_run=True)) == 0
+
+
+def test_command_stdout(imported):
+    stdout = io.StringIO()
+    call_command("export_inventory", stdout=stdout, stderr=io.StringIO())
+    assert len(rows(stdout.getvalue())) == 13
+    assert Product.objects.count() == 8

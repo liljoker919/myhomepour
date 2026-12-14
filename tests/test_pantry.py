@@ -176,6 +176,8 @@ def test_migration_moves_spellings_into_aliases_and_unstocks_seeded(household, u
     mine = PantryItem.objects.create(household=household, name="Lemon", added_by=user)
     other = PantryItem.objects.create(household=household, name="Grenadine")
     PantryItem.objects.update(aliases=[], normalized_aliases=[])
+    # Before 0008, rows made outside the importer had no import key.
+    PantryItem.objects.exclude(pk=imported_ale.pk).update(import_key="")
 
     _forwards()(global_apps, None)
 
