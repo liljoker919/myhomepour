@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Delete {{ object.name }} · myhomepour{% endblock %}
+{% block content %}
+<div class="narrow card">
+  <h1>Delete {{ object.name }}?</h1>
+  {% if bottle_count or pantry_count %}
+    <p>It holds {% if bottle_count %}{{ bottle_count }} bottle{{ bottle_count|pluralize }}{% if pantry_count %} and {% endif %}{% endif %}{% if pantry_count %}{{ pantry_count }} pantry item{{ pantry_count|pluralize }}{% endif %}. They're kept and moved{% if retired_count %}, including {{ retired_count }} finished or gifted bottle{{ retired_count|pluralize }}{% endif %}.</p>
+  {% else %}
+    <p>Nothing is stored here.</p>
+  {% endif %}
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% if bottle_count or pantry_count %}{% include "includes/field.html" with field=form.move_to %}{% endif %}
+    <p class="form-actions">
+      <button type="submit" class="danger">Delete location</button>
+      <a href="{% url 'location_edit' object.pk %}">Cancel</a>
+    </p>
+  </form>
+</div>
+{% endblock %}

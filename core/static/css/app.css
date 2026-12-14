@@ -52,6 +52,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); fon
 .inline-form { display: inline; margin: 0; }
 
 /* ---- utilities */
+[hidden] { display: none !important; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden;
   clip: rect(0 0 0 0); white-space: nowrap; }
 .badge { display: inline-block; font-size: .75rem; font-weight: 600; line-height: 1.4;
@@ -215,3 +216,25 @@ button.danger { background: var(--error); border-color: var(--error); }
 .pantry-row .switch-label { min-width: 4.2rem; font-size: .85rem; }
 .aliases { font-style: italic; }
 .badge-out { border-color: var(--muted); color: var(--muted); }
+
+/* Locations and bulk move (#10) */
+.location-list, .move-list { list-style: none; margin: 0 0 .75rem; padding: 0; border-top: 1px solid var(--border); }
+.location-list .group-head { border: 0; padding-top: .75rem; }
+.location-row { display: flex; align-items: center; gap: .75rem; padding: .6rem .25rem;
+  border-bottom: 1px solid var(--border); }
+.location-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .15rem; }
+.location-name { font-weight: 600; color: inherit; }
+.location-row.unplaced .location-name { color: var(--muted); font-style: italic; }
+.location-actions { display: flex; gap: .9rem; font-size: .9rem; flex: none; }
+.small { font-size: .85rem; }
+.move-filters .filter-grid { padding-bottom: 0; }
+.move-list li { border-bottom: 1px solid var(--border); }
+.move-row { display: grid; grid-template-columns: auto 1fr; gap: .1rem .7rem; align-items: center;
+  padding: .55rem .25rem; cursor: pointer; font-weight: 400; }
+.move-row input { width: 1.25rem; height: 1.25rem; grid-row: span 2; }
+.move-row .bottle-name { font-weight: 600; }
+.move-bar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: end; gap: .25rem 1rem;
+  padding: .75rem 0; background: var(--bg); border-top: 1px solid var(--border); }
+.move-bar .field { flex: 1 1 12rem; margin: 0; }
+.select-all { display: inline-flex; align-items: center; gap: .4rem; color: var(--text); font-weight: 600; }
+button.secondary { background: var(--surface); color: var(--accent); border: 1px solid var(--border); }

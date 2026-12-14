@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Move bottles · myhomepour{% endblock %}
+{% block content %}
+<p class="back"><a href="{{ back }}">&larr; Bottles</a></p>
+<h1>Move bottles</h1>
+
+{# Narrow the list (plain GET; keeps the bottle list's other filters in hidden fields). #}
+<form class="filters move-filters" method="get">
+  {% for key, values in request.GET.lists %}{% if key != "q" and key != "location" %}{% for v in values %}<input type="hidden" name="{{ key }}" value="{{ v }}">{% endfor %}{% endif %}{% endfor %}
+  <div class="search-row">
+    <label for="id_q" class="visually-hidden">Search by name or brand</label>
+    <input type="search" name="q" id="id_q" value="{{ filter_form.q.value|default:'' }}" placeholder="Search name or brand" enterkeyhint="search">
+  </div>
+  <div class="filter-grid">
+    <label>Now in {{ filter_form.location }}</label>
+  </div>
+  <p class="filter-actions"><button type="submit" class="secondary">Show</button></p>
+</form>
+
+<form method="post" class="move-form" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<ul class="errorlist">{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+  {{ form.bottles.errors }}
+  {% if bottles %}
+    <p class="result-count muted">
+      <label class="select-all" hidden><input type="checkbox" id="select-all"> Select all {{ bottles|length }}</label>
+      <span class="noscript-count">{{ bottles|length }} bottle{{ bottles|length|pluralize }}</span>
+    </p>
+    <ul class="move-list">
+      {% for b in bottles %}
+        <li>
+          <label class="move-row">
+            <input type="checkbox" name="bottles" value="{{ b.pk }}"{% if b.pk|stringformat:"s" in selected %} checked{% endif %}>
+            <span class="bottle-name">{{ b.product.name }}{% if b.size_ml != 750 %} <span class="muted">{{ b.size_ml }} ml</span>{% endif %}</span>
+            <span class="bottle-meta">
+              <span>{{ b.location.name|default:"No location" }}{% if several_households %} · {{ b.household.name }}{% endif %}</span>
+              <span class="fill">{{ b.fill_label }}</span>
+            </span>
+          </label>
+        </li>
+      {% endfor %}
+    </ul>
+    <div class="move-bar">
+      {% include "includes/field.html" with field=form.to_location %}
+      <button type="submit">Move selected</button>
+    </div>
+  {% else %}
+    <div class="empty card"><p>No bottles match.</p><p><a href="{% url 'bottle_move' %}">Show all bottles on the shelf</a></p></div>
+  {% endif %}
+</form>
+<script>
+  // Progressive enhancement: a "select all" box. Without JS, tick bottles one by one.
+  (() => {
+    const all = document.getElementById("select-all");
+    if (!all) return;
+    const boxes = [...document.querySelectorAll('.move-list input[name="bottles"]')];
+    all.closest("label").hidden = false;
+    document.querySelector(".noscript-count").hidden = true;
+    const sync = () => {
+      const n = boxes.filter((b) => b.checked).length;
+      all.checked = n === boxes.length;
+      all.indeterminate = n > 0 && n < boxes.length;
+    };
+    all.addEventListener("change", () => { boxes.forEach((b) => (b.checked = all.checked)); sync(); });
+    boxes.forEach((b) => b.addEventListener("change", sync));
+    sync();
+  })();
+</script>
+{% endblock %}

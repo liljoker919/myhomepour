@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{% if object %}Rename {{ object.name }}{% else %}Add location{% endif %} · myhomepour{% endblock %}
+{% block content %}
+<p class="back"><a href="{% url 'location_list' %}">&larr; Locations</a></p>
+<h1>{% if object %}Rename {{ object.name }}{% else %}Add location{% endif %}</h1>
+<form method="post" class="card" novalidate>
+  {% csrf_token %}
+  {% include "includes/field.html" with field=form.name %}
+  <p class="form-actions">
+    <button type="submit">{% if object %}Save{% else %}Add location{% endif %}</button>
+    <a href="{% url 'location_list' %}">Cancel</a>
+    {% if object %}<a class="danger-link" href="{% url 'location_delete' object.pk %}">Delete</a>{% endif %}
+  </p>
+</form>
+{% endblock %}
