@@ -8,6 +8,7 @@ hangs off Household; records carry `added_by`.
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
+from django.contrib.postgres.fields import ArrayField
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
 from django.db.models import Q
@@ -354,10 +355,19 @@ class Pour(models.Model):
         return f"{self.amount_oz} oz of {self.bottle.product.name}"
 
 
+class PantryItemQuerySet(models.QuerySet):
+    def named(self, normalized_names):
+        """Items whose name or any alias normalizes to one of `normalized_names`."""
+        names = list(normalized_names)
+        return self.filter(Q(normalized_name__in=names) | Q(normalized_aliases__overlap=names))
+
+
 class PantryItem(TimeStampedModel):
     """Mixers, bitters, syrups, botanicals, citrus. Not tracked per unit."""
 
     HOUSEHOLD_LOOKUP = "household"
+
+    objects = PantryItemQuerySet.as_manager()
 
     class Kind(models.TextChoices):
         MIXER = "mixer", "Mixer"
@@ -379,7 +389,19 @@ class PantryItem(TimeStampedModel):
     )
     name = models.CharField(max_length=200)
     normalized_name = models.CharField(max_length=200, editable=False)
+    aliases = ArrayField(
+        models.CharField(max_length=200),
+        default=list,
+        blank=True,
+        help_text="Other names it goes by, so recipes and imports find it.",
+    )
+    normalized_aliases = ArrayField(
+        models.CharField(max_length=200), default=list, blank=True, editable=False
+    )
     kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.OTHER)
+    in_stock = models.BooleanField(
+        default=True, help_text="Untick when it runs out; recipes then treat it as missing."
+    )
     quantity = models.CharField(max_length=60, blank=True, help_text='Free text, e.g. "2 × 1.5 oz"')
     location = models.ForeignKey(
         Location, on_delete=models.SET_NULL, null=True, blank=True, related_name="pantry_items"
@@ -416,4 +438,20 @@ class PantryItem(TimeStampedModel):
 
     def save(self, *args, **kwargs):
         self.normalized_name = normalize_name(self.name)
+        self.aliases, self.normalized_aliases = clean_aliases(self.aliases, self.normalized_name)
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and {"name", "aliases"} & set(update_fields):
+            kwargs["update_fields"] = {*update_fields, "normalized_name", "normalized_aliases"}
         super().save(*args, **kwargs)
+
+
+def clean_aliases(aliases, normalized_name=""):
+    """Trim, drop blanks, duplicates and the item's own name. Returns (aliases, normalized)."""
+    kept, seen = [], {normalized_name}
+    for alias in aliases or []:
+        alias = " ".join(str(alias).split())
+        norm = normalize_name(alias)
+        if norm and norm not in seen:
+            seen.add(norm)
+            kept.append(alias)
+    return kept, [normalize_name(a) for a in kept]

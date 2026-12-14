@@ -2,12 +2,13 @@
 so filtered views can be bookmarked and Back works."""
 
 from django import forms
-from django.db.models import F, Q
+from django.db.models import CharField, F, Func, Q, Value
 from django.db.models.functions import Coalesce, Lower
 
 from core.scoping import scope_queryset
+from core.text import normalize_name
 
-from .models import Bottle, Category, Location
+from .models import Bottle, Category, Location, PantryItem
 
 ACTIVE = ""  # default: sealed + open
 STATUS_CHOICES = [
@@ -127,3 +128,35 @@ class BottleFilterForm(forms.Form):
         sort = d.get("sort") or DEFAULT_SORT
         qs = qs.annotate(_proof=Coalesce("proof", "product__default_proof"))
         return qs.order_by(*SORTS[sort][1])
+
+
+# ---------------------------------------------------------------- pantry (#9)
+
+STOCK_CHOICES = [("", "In and out of stock"), ("in", "In stock"), ("out", "Out of stock")]
+
+
+class PantryFilterForm(forms.Form):
+    q = forms.CharField(required=False, label="Search")
+    kind = forms.ChoiceField(required=False, choices=[("", "All kinds"), *PantryItem.Kind.choices])
+    stock = forms.ChoiceField(required=False, choices=STOCK_CHOICES)
+
+    def filter(self, qs):
+        d = self.cleaned_data if self.is_valid() else {}
+        if q := (d.get("q") or "").strip():
+            # Aliases are searched too, so "seltzer" finds an item called "Soda water".
+            qs = qs.annotate(
+                _aliases=Func(
+                    F("normalized_aliases"),
+                    Value(" "),
+                    function="array_to_string",
+                    output_field=CharField(),
+                )
+            )
+            for term in q.split():
+                alias_term = normalize_name(term) or term
+                qs = qs.filter(Q(name__icontains=term) | Q(_aliases__icontains=alias_term))
+        if d.get("kind"):
+            qs = qs.filter(kind=d["kind"])
+        if d.get("stock"):
+            qs = qs.filter(in_stock=d["stock"] == "in")
+        return qs.order_by("kind", Lower("name"), "pk")

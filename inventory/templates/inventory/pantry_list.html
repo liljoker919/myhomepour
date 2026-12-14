@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Pantry · myhomepour{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Pantry</h1>
+  <a class="button" href="{% url 'pantry_add' %}">Add item</a>
+</div>
+
+{# Plain GET form: works without JS. With htmx, changes swap #results and push the URL. #}
+<form class="filters pantry-filters" method="get" action="{% url 'pantry_list' %}"
+      hx-get="{% url 'pantry_list' %}" hx-target="#results" hx-push-url="true"
+      hx-trigger="input changed delay:300ms from:#id_q, search from:#id_q, change, submit"
+      hx-history="false" role="search">
+  <div class="search-row">
+    <label for="id_q" class="visually-hidden">Search pantry by name or alias</label>
+    <input type="search" name="q" id="id_q" value="{{ filter_form.q.value|default:'' }}"
+           placeholder="Search name or alias" autocomplete="off" enterkeyhint="search">
+  </div>
+  <div class="filter-grid">
+    <label>Kind {{ filter_form.kind }}</label>
+    <label>Stock {{ filter_form.stock }}</label>
+  </div>
+  <noscript><p class="filter-actions"><button type="submit">Apply</button> <a href="{% url 'pantry_list' %}">Clear all</a></p></noscript>
+</form>
+
+<div id="results" aria-live="polite">
+  {% include "inventory/_pantry_results.html" %}
+</div>
+<script>
+  // Keep pushed URLs short and bookmarkable: drop empty filters.
+  document.addEventListener("htmx:configRequest", (event) => {
+    if (!event.detail.elt.matches("form.pantry-filters")) return;
+    const params = event.detail.parameters;
+    for (const [key, value] of Array.from(params.entries())) {
+      if (value === "") params.delete(key);
+    }
+  });
+</script>
+{% endblock %}

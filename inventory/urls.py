@@ -17,6 +17,10 @@ urlpatterns = [
     ),
     path("tastings/<int:pk>/edit/", views.TastingUpdateView.as_view(), name="tasting_edit"),
     path("tastings/<int:pk>/delete/", views.TastingDeleteView.as_view(), name="tasting_delete"),
+    path("pantry/", views.PantryListView.as_view(), name="pantry_list"),
+    path("pantry/add/", views.PantryItemCreateView.as_view(), name="pantry_add"),
+    path("pantry/<int:pk>/edit/", views.PantryItemUpdateView.as_view(), name="pantry_edit"),
+    path("pantry/<int:pk>/stock/", views.pantry_set_stock, name="pantry_set_stock"),
     # htmx product picker partials for the bottle form
     path("products/search/", views.product_search, name="product_search"),
     path("products/picker/", views.product_picker, name="product_picker"),

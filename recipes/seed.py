@@ -1,9 +1,11 @@
 """House recipes seeded by `manage.py seed_recipes`.
 
 Ingredients point at a Category (with optional requirements), or at a pantry
-staple. Staples are matched by normalized name against the household's existing
-PantryItems (including aliases, so an imported "Fever-Tree Ginger Ale" satisfies
-"ginger ale"); missing staples are created.
+staple. A staple reuses the household's existing PantryItem whose name or alias
+(PantryItem.aliases, editable on the pantry page) matches the staple's name or
+one of its usual spellings below. A missing staple is created with those
+spellings as its aliases, and out of stock (except water and sugar): seeding
+doesn't mean you have limes.
 """
 
 from dataclasses import dataclass, field
@@ -17,7 +19,8 @@ from recipes.models import Recipe, RecipeIngredient
 
 U = RecipeIngredient.Unit
 
-# key: (canonical name, kind, aliases matched against existing pantry items)
+# key: (canonical name, kind, usual spellings). The spellings are only a starting point:
+# they're stored as the created item's aliases, which are then edited as data.
 STAPLES = {
     "water": ("Water", "other", []),
     "sugar": ("Sugar", "other", ["cane sugar", "white sugar", "granulated sugar"]),
@@ -46,6 +49,8 @@ STAPLES = {
     "soda": ("Soda water", "mixer", ["club soda", "sparkling water", "seltzer"]),
     "ginger_ale": ("Ginger ale", "mixer", ["fever tree ginger ale"]),
 }
+
+ASSUMED_ON_HAND = {"water", "sugar"}  # created in stock; every other staple starts out
 
 SYRUP_RECIPE = "Hibiscus–cinnamon syrup"
 
@@ -184,6 +189,7 @@ class SeedReport:
     recipes_skipped: list[str] = field(default_factory=list)
     staples_created: list[str] = field(default_factory=list)
     staples_matched: list[str] = field(default_factory=list)
+    staples_out_of_stock: list[str] = field(default_factory=list)
 
 
 def _staple(household, key, report, cache) -> PantryItem:
@@ -191,14 +197,23 @@ def _staple(household, key, report, cache) -> PantryItem:
         return cache[key]
     name, kind, aliases = STAPLES[key]
     candidates = [normalize_name(name), *(normalize_name(a) for a in aliases)]
-    found = {
-        item.normalized_name: item
-        for item in PantryItem.objects.filter(household=household, normalized_name__in=candidates)
-    }
-    item = next((found[c] for c in candidates if c in found), None)
+    items = list(PantryItem.objects.filter(household=household).named(candidates).order_by("pk"))
+    # Prefer a name match over an alias match, and earlier candidates over later ones.
+    item = next(
+        (i for c in candidates for i in items if i.normalized_name == c),
+        next((i for c in candidates for i in items if c in i.normalized_aliases), None),
+    )
     if item is None:
-        item = PantryItem.objects.create(household=household, name=name, kind=kind)
+        item = PantryItem.objects.create(
+            household=household,
+            name=name,
+            kind=kind,
+            aliases=list(aliases),
+            in_stock=key in ASSUMED_ON_HAND,
+        )
         report.staples_created.append(name)
+        if not item.in_stock:
+            report.staples_out_of_stock.append(name)
     elif item.name not in report.staples_matched:
         report.staples_matched.append(item.name)
     cache[key] = item

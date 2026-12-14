@@ -1,0 +1,25 @@
+{# One pantry row: included by the results partial and returned alone by the stock toggle. #}
+<li class="pantry-row{% if not item.in_stock %} out{% endif %}" id="pantry-{{ item.pk }}">
+  <a class="pantry-main" href="{% url 'pantry_edit' item.pk %}">
+    <span class="pantry-name">
+      {{ item.name }}
+      {% if not item.in_stock %}<span class="badge badge-out">Out</span>{% endif %}
+      {% if item.needs_review %}<span class="badge badge-review" title="{{ item.review_note }}">Review</span>{% endif %}
+    </span>
+    <span class="bottle-meta">
+      {% if item.quantity %}<span>{{ item.quantity }}</span>{% endif %}
+      <span>{{ item.location.name|default:"No location" }}</span>
+      {% if item.aliases %}<span class="aliases">aka {{ item.aliases|join:", " }}</span>{% endif %}
+    </span>
+  </a>
+  <form method="post" action="{% url 'pantry_set_stock' item.pk %}"
+        hx-post="{% url 'pantry_set_stock' item.pk %}" hx-target="#pantry-{{ item.pk }}" hx-swap="outerHTML">
+    {% csrf_token %}<input type="hidden" name="next" value="{{ next|default:request.get_full_path }}">
+    {% if not item.in_stock %}<input type="hidden" name="in_stock" value="on">{% endif %}
+    <button type="submit" class="switch" role="switch" aria-checked="{{ item.in_stock|yesno:'true,false' }}"
+            aria-label="In stock: {{ item.name }}">
+      <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+      <span class="switch-label">{{ item.in_stock|yesno:"In stock,Out" }}</span>
+    </button>
+  </form>
+</li>

@@ -8,10 +8,11 @@ from django.forms.models import construct_instance
 from django.utils import timezone
 
 from core.forms import HouseholdScopedFormMixin
+from core.text import normalize_name
 
 from . import rules
 from .filters import category_options
-from .models import Bottle, Category, PickDetails, Product, Tasting
+from .models import Bottle, Category, PantryItem, PickDetails, Product, Tasting, clean_aliases
 
 MIN_PROOF, MAX_PROOF = Decimal("1"), Decimal("200")
 MIN_SIZE_ML, MAX_SIZE_ML = 50, 4500
@@ -228,3 +229,71 @@ class TastingForm(forms.ModelForm):
         if cleaned.get("rating") is None and not has_text and not self.errors:
             raise forms.ValidationError("Add a rating or at least one note.")
         return cleaned
+
+
+class PantryItemForm(HouseholdScopedFormMixin, forms.ModelForm):
+    """Add or edit a pantry item (#9). Aliases are typed as a comma-separated list."""
+
+    aliases = forms.CharField(
+        required=False,
+        label="Also known as",
+        help_text='Other names, separated by commas, e.g. "club soda, seltzer". '
+        "Recipes and imports match these as well as the name.",
+    )
+
+    class Meta:
+        model = PantryItem
+        fields = [
+            "name",
+            "kind",
+            "in_stock",
+            "quantity",
+            "location",
+            "aliases",
+            "notes",
+            "needs_review",
+            "review_note",
+        ]
+        widgets = {"notes": forms.Textarea(attrs={"rows": 3})}
+        labels = {"in_stock": "In stock", "needs_review": "Needs review"}
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("label_suffix", "")
+        super().__init__(*args, **kwargs)
+        self.fields["location"].empty_label = "No location"
+        if self.instance.pk:
+            self.initial["aliases"] = ", ".join(self.instance.aliases)
+        else:  # review flags are for fixing imported rows
+            del self.fields["needs_review"]
+            del self.fields["review_note"]
+
+    def clean_aliases(self):
+        raw = self.cleaned_data.get("aliases") or ""
+        aliases = [a.strip() for a in raw.split(",") if a.strip()]
+        if too_long := [a for a in aliases if len(a) > 200]:
+            raise forms.ValidationError(f'"{too_long[0][:40]}…" is too long (200 characters max).')
+        return aliases
+
+    def clean(self):
+        cleaned = super().clean()
+        name = cleaned.get("name")
+        if not name:
+            return cleaned
+        norm_name = normalize_name(name)
+        aliases, norm_aliases = clean_aliases(cleaned.get("aliases"), norm_name)
+        cleaned["aliases"] = aliases
+        others = PantryItem.objects.filter(household_id=self.household_id).exclude(
+            pk=self.instance.pk
+        )
+        if clash := others.named([norm_name]).first():
+            self.add_error("name", f'"{name}" is already the name or an alias of {clash.name}.')
+        for alias, norm in zip(aliases, norm_aliases, strict=True):
+            if clash := others.named([norm]).first():
+                self.add_error(
+                    "aliases", f'"{alias}" is already the name or an alias of {clash.name}.'
+                )
+        return cleaned
+
+    def _post_clean(self):
+        self.instance.household_id = self.household_id
+        super()._post_clean()

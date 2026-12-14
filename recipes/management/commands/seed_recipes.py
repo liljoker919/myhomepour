@@ -25,5 +25,10 @@ class Command(BaseCommand):
             f"Pantry staples created ({len(report.staples_created)}): "
             + (", ".join(report.staples_created) or "none")
         )
+        if report.staples_out_of_stock:
+            self.stdout.write(
+                "Created out of stock (mark what you have on the Pantry page): "
+                + ", ".join(report.staples_out_of_stock)
+            )
         if report.staples_matched:
             self.stdout.write("Matched existing pantry items: " + ", ".join(report.staples_matched))

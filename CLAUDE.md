@@ -84,6 +84,10 @@ Tests need Postgres (they use the `db` service, or the Postgres service in CI).
   `remaining_before_finish`, and reopening restores it.
   Quick fill buttons only act on open bottles (a stray tap can't open a sealed one).
 - **Pours.** `Bottle.record_pour()` is the only code path that decrements `remaining_ml`.
+- **Pantry matching** goes by name or alias: `PantryItem.objects.named([...normalized])`
+  (seed, importer, form duplicate checks). Aliases are data, edited on the pantry page.
+  `in_stock=False` means missing: seeded staples start out of stock (except water and
+  sugar); importing an item marks it in stock. Pantry items aren't deleted in the UI.
 - **RecipeIngredient** targets exactly one of category, product or pantry_item. This is
   enforced by a DB CheckConstraint; keep it.
 - **Never commit real inventory CSVs.** They hold personal data and the repo is public.

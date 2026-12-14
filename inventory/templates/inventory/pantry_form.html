@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{% if object %}Edit {{ object.name }}{% else %}Add pantry item{% endif %} · myhomepour{% endblock %}
+{% block content %}
+<p class="back"><a href="{% url 'pantry_list' %}">&larr; Pantry</a></p>
+<h1>{% if object %}Edit {{ object.name }}{% else %}Add pantry item{% endif %}</h1>
+
+<form method="post" class="card" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<ul class="errorlist">{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+  {% include "includes/field.html" with field=form.name %}
+  <div class="form-grid">
+    {% include "includes/field.html" with field=form.kind %}
+    {% include "includes/field.html" with field=form.quantity %}
+  </div>
+  {% include "includes/field.html" with field=form.location %}
+  {% include "includes/field.html" with field=form.in_stock %}
+  {% include "includes/field.html" with field=form.aliases %}
+  {% include "includes/field.html" with field=form.notes %}
+  {% if form.needs_review %}
+    {% include "includes/field.html" with field=form.needs_review %}
+    {% include "includes/field.html" with field=form.review_note %}
+  {% endif %}
+  {% if object.house_recipe %}<p class="muted">Made with the house recipe: {{ object.house_recipe.name }}.</p>{% endif %}
+  <p class="form-actions">
+    <button type="submit">{% if object %}Save changes{% else %}Add item{% endif %}</button>
+    <a href="{% url 'pantry_list' %}">Cancel</a>
+  </p>
+</form>
+{% endblock %}
