@@ -1,0 +1,19 @@
+{# Inline new-product fields; replaces the picker. Saved together with the bottle. #}
+<div id="product-picker" class="product-picker new-product">
+  <input type="hidden" name="product_mode" value="new">
+  <p class="new-product-head"><strong>New product</strong>
+    <button type="button" class="link" hx-get="{% url 'product_picker' %}"
+            hx-target="#product-picker" hx-swap="outerHTML">Pick an existing one instead</button></p>
+  {% if new_product_form.non_field_errors %}<ul class="errorlist">{% for e in new_product_form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+  <div class="form-grid">
+    {% include "includes/field.html" with field=new_product_form.name %}
+    {% include "includes/field.html" with field=new_product_form.category %}
+    {% include "includes/field.html" with field=new_product_form.style %}
+    {% include "includes/field.html" with field=new_product_form.brand %}
+    {% include "includes/field.html" with field=new_product_form.default_proof %}
+    {% include "includes/field.html" with field=new_product_form.age_years %}
+  </div>
+  {% include "includes/field.html" with field=new_product_form.is_bottled_in_bond %}
+  {% include "includes/field.html" with field=new_product_form.is_barrel_proof %}
+  <p class="helptext">Product facts only. A store pick's own proof and barrel go on the bottle below.</p>
+</div>

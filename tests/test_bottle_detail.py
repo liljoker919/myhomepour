@@ -136,14 +136,6 @@ def test_links_to_edit(c, bottle):
     assert reverse("bottle_edit", args=[bottle.pk]) in page
 
 
-def test_edit_placeholder_scoped_and_links_admin_for_staff(c, bottle, make_bottle, other_household):
-    page = html(c.get(reverse("bottle_edit", args=[bottle.pk])))
-    assert "coming in #6" in page
-    assert reverse("admin:inventory_bottle_change", args=[bottle.pk]) in page  # owner is staff
-    theirs = make_bottle("Theirs", hh=other_household)
-    assert c.get(reverse("bottle_edit", args=[theirs.pk])).status_code == 404
-
-
 def test_other_households_bottle_404(c, make_bottle, other_household):
     theirs = make_bottle("Theirs", hh=other_household)
     assert c.get(url(theirs)).status_code == 404

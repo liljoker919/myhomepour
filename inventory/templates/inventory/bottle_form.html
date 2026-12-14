@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}{% if object %}Edit {{ object.product.name }}{% else %}Add a bottle{% endif %} · myhomepour{% endblock %}
+{% block content %}
+{% if object %}
+  <p class="back"><a href="{% url 'bottle_detail' object.pk %}">&larr; {{ object.product.name }}</a></p>
+  <h1>Edit bottle</h1>
+{% else %}
+  <p class="back"><a href="{% url 'bottle_list' %}">&larr; Bottles</a></p>
+  <h1>Add a bottle</h1>
+{% endif %}
+
+<form method="post" class="bottle-form" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<ul class="errorlist">{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+
+  <fieldset class="card">
+    <legend>Product</legend>
+    {% if product_mode == "new" %}
+      {% include "inventory/_new_product_fields.html" %}
+    {% else %}
+      {% include "inventory/_product_picker.html" %}
+    {% endif %}
+    {{ form.product.errors }}
+    <noscript>
+      {# Without JavaScript the search picker can't run: choose from a plain list instead. #}
+      <label for="id_product_fallback">Product</label>
+      <select name="product" id="id_product_fallback">
+        <option value="">Choose a product</option>
+        {% for p in product_choices %}<option value="{{ p.pk }}"{% if chosen_product.pk == p.pk %} selected{% endif %}>{{ p.name }} ({{ p.category.name }})</option>{% endfor %}
+      </select>
+    </noscript>
+  </fieldset>
+
+  <fieldset class="card">
+    <legend>This bottle</legend>
+    <div class="form-grid">
+      {% include "includes/field.html" with field=form.size_ml %}
+      {% include "includes/field.html" with field=form.proof %}
+      {% include "includes/field.html" with field=form.location %}
+      {% include "includes/field.html" with field=form.status %}
+      {% include "includes/field.html" with field=form.opened_on %}
+      {% include "includes/field.html" with field=form.purchase_price %}
+      {% include "includes/field.html" with field=form.purchased_on %}
+    </div>
+    <datalist id="common-sizes">{% for ml in common_sizes %}<option value="{{ ml }}"></option>{% endfor %}</datalist>
+    {% include "includes/field.html" with field=form.sipping_only %}
+    {% include "includes/field.html" with field=form.notes %}
+    {% if form.needs_review %}
+      {% include "includes/field.html" with field=form.needs_review %}
+      {% include "includes/field.html" with field=form.review_note %}
+    {% endif %}
+  </fieldset>
+
+  <details class="card pick-section" {% if pick_form.is_pick.value or pick_form.errors %}open{% endif %}>
+    <summary>Store pick</summary>
+    {% include "includes/field.html" with field=pick_form.is_pick %}
+    <div class="form-grid">
+      {% include "includes/field.html" with field=pick_form.pick_name %}
+      {% include "includes/field.html" with field=pick_form.store %}
+      {% include "includes/field.html" with field=pick_form.barrel_no %}
+      {% include "includes/field.html" with field=pick_form.warehouse %}
+      {% include "includes/field.html" with field=pick_form.rick %}
+      {% include "includes/field.html" with field=pick_form.bottled_on %}
+    </div>
+    <p class="helptext">Store picks are marked sipping-only when first saved.{% if object and object.is_pick %} Untick "This is a store pick" to remove these details (the bottle stays).{% endif %}</p>
+  </details>
+
+  <p class="form-actions">
+    <button type="submit">{% if object %}Save changes{% else %}Add bottle{% endif %}</button>
+    <a href="{% if object %}{% url 'bottle_detail' object.pk %}{% else %}{% url 'bottle_list' %}{% endif %}">Cancel</a>
+  </p>
+</form>
+{% endblock %}

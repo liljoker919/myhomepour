@@ -65,6 +65,10 @@ Tests need Postgres (they use the `db` service, or the Postgres service in CI).
   history restore). List state (search, filters, sort) lives in the query string via
   `hx-push-url`, so views are bookmarkable and Back works. Every page must also work as a
   plain GET without JavaScript.
+- **Forms:** render fields with `includes/field.html` and set `label_suffix=""`. Validate
+  ranges in the form (proof 1–200, size 50–4,500 ml) with messages that say what's allowed.
+  Multi-part forms (bottle + inline new product + pick details) validate everything first,
+  then save in one `transaction.atomic()`.
 - **Fill level** is stored as `remaining_ml`. The label (sealed/full/¾/½/¼/empty) is
   derived in `inventory/fill.py`; never store it.
 - **Never delete bottles.** Finished and gifted bottles are kept, with a status.
@@ -74,6 +78,10 @@ Tests need Postgres (they use the `db` service, or the Postgres service in CI).
   fixing bad data). Deleting a Household still cascades to everything it owns.
 - Links from household data to other household data use `on_delete=RESTRICT`, not
   `PROTECT`, so a used product can't be deleted alone but a household deletion works.
+- **Status/fill rules live in `inventory/rules.py`** (`status_change_error`, `apply_fill_rules`).
+  Every path that changes a bottle's status or fill (the form, quick controls) calls them,
+  so they can't disagree. An opened bottle can't be resealed; finishing stores
+  `remaining_before_finish`, and reopening restores it.
 - **Pours.** `Bottle.record_pour()` is the only code path that decrements `remaining_ml`.
 - **RecipeIngredient** targets exactly one of category, product or pantry_item. This is
   enforced by a DB CheckConstraint; keep it.
