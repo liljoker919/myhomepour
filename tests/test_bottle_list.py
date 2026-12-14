@@ -241,6 +241,13 @@ def test_htmx_request_returns_only_the_partial(c, bar):
     assert "Eagle Ten" in html and "1 bottle" in html
 
 
+@pytest.mark.parametrize("headers", [{}, HTMX], ids=["full", "partial"])
+def test_vary_on_hx_request(c, bar, headers):
+    """Full page and partial share a URL, so caches must key on HX-Request."""
+    vary = c.get(URL, **headers)["Vary"]
+    assert "HX-Request" in [v.strip() for v in vary.split(",")]
+
+
 def test_history_restore_returns_full_page(c, bar):
     resp = c.get(URL, {"q": "eagle"}, HTTP_HX_HISTORY_RESTORE_REQUEST="true", **HTMX)
     assert "<html" in resp.content.decode()

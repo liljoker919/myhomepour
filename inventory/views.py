@@ -1,3 +1,4 @@
+from django.utils.cache import patch_vary_headers
 from django.views.generic import DetailView, ListView
 
 from core.mixins import HouseholdQuerysetMixin
@@ -35,6 +36,12 @@ class BottleListView(HouseholdQuerysetMixin, ListView):
         ctx["filter_form"] = self.filter_form
         ctx["default_sort"] = DEFAULT_SORT
         return ctx
+
+    def render_to_response(self, context, **response_kwargs):
+        response = super().render_to_response(context, **response_kwargs)
+        # Same URL serves the full page or the partial: caches must key on HX-Request.
+        patch_vary_headers(response, ["HX-Request"])
+        return response
 
     def get_template_names(self):
         if is_htmx_partial(self.request):
