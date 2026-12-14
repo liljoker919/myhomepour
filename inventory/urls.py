@@ -8,6 +8,8 @@ urlpatterns = [
     path("bottles/add/", views.BottleCreateView.as_view(), name="bottle_add"),
     path("bottles/<int:pk>/edit/", views.BottleUpdateView.as_view(), name="bottle_edit"),
     path("bottles/<int:pk>/sipping/", views.bottle_set_sipping, name="bottle_set_sipping"),
+    path("bottles/<int:pk>/fill/", views.bottle_set_fill, name="bottle_set_fill"),
+    path("bottles/<int:pk>/status/", views.bottle_set_status, name="bottle_set_status"),
     # htmx product picker partials for the bottle form
     path("products/search/", views.product_search, name="product_search"),
     path("products/picker/", views.product_picker, name="product_picker"),

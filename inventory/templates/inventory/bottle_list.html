@@ -1,15 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Bottles · myhomepour<script>
-  // Keep pushed URLs short and bookmarkable: drop empty filters and the default sort.
-  document.addEventListener("htmx:configRequest", (event) => {
-    if (!event.detail.elt.matches("form.filters")) return;
-    const params = event.detail.parameters;
-    for (const [key, value] of Array.from(params.entries())) {
-      if (value === "" || (key === "sort" && value === "{{ default_sort }}")) params.delete(key);
-    }
-  });
-</script>
-{% endblock %}
+{% block title %}Bottles · myhomepour{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>Bottles</h1>

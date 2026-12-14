@@ -1,0 +1,22 @@
+{% load inventory_tags %}{% comment %} One list row: included by the results partial and returned alone by the
+   quick controls (#7), so the fill badge never goes stale. {% endcomment %}
+<li id="bottle-{{ bottle.pk }}">
+  <a class="bottle-row" href="{% url 'bottle_detail' bottle.pk %}">
+    <span class="bottle-name">
+      {{ bottle.product.name }}{% if bottle.size_ml != 750 %} <span class="muted">{{ bottle.size_ml }} ml</span>{% endif %}
+      {% if bottle.is_pick %}<span class="badge badge-pick" title="{{ bottle.pick_details.pick_name|default:'Store pick' }}">Pick</span>{% endif %}
+      {% if bottle.needs_review %}<span class="badge badge-review" title="{{ bottle.review_note }}">Review</span>{% endif %}
+      {% if bottle.status == "finished" or bottle.status == "gifted" %}<span class="badge">{{ bottle.get_status_display }}</span>{% endif %}
+    </span>
+    <span class="bottle-meta">
+      <span>{{ bottle.product.category.name }}</span>
+      {% if bottle.effective_proof %}<span>{{ bottle.effective_proof|proof }} proof</span>{% endif %}
+      <span class="fill fill-{{ bottle.fill_label|slugify|default:'part' }}">{{ bottle.fill_label }}</span>
+      <span>{{ bottle.location.name|default:"No location" }}</span>
+    </span>
+  </a>
+  <details class="quick"{% if quick_open %} open{% endif %}>
+    <summary>Update fill or status</summary>
+    {% quick_controls bottle "row" %}
+  </details>
+</li>

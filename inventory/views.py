@@ -2,8 +2,11 @@ from django.contrib import messages
 from django.db import transaction
 from django.db.models import Prefetch, Q
 from django.db.models.functions import Lower
+from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils.cache import patch_vary_headers
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DetailView, ListView, UpdateView
 
@@ -16,6 +19,7 @@ from core.mixins import (
 )
 from core.scoping import scope_queryset
 
+from . import rules
 from .filters import DEFAULT_SORT, BottleFilterForm
 from .forms import COMMON_SIZES_ML, BottleForm, NewProductForm, PickDetailsForm
 from .models import Bottle, Product, Tasting
@@ -79,11 +83,7 @@ class BottleDetailView(HouseholdQuerysetMixin, DetailView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        bottle = self.object
-        ctx["tastings"] = bottle.tastings.all()  # newest first (Tasting.Meta.ordering)
-        ctx["fill_percent"] = (
-            round(100 * bottle.remaining_ml / bottle.size_ml) if bottle.size_ml else 0
-        )
+        ctx["tastings"] = self.object.tastings.all()  # newest first (Tasting.Meta.ordering)
         return ctx
 
 
@@ -237,3 +237,68 @@ def bottle_set_sipping(request, pk):
     if request.headers.get("HX-Request") == "true":
         return render(request, "inventory/_sipping_toggle.html", {"bottle": bottle})
     return redirect("bottle_detail", pk=bottle.pk)
+
+
+# ---------------------------------------------------------------- quick fill / status (#7)
+
+QUICK_TEMPLATES = {"shelf": "inventory/_bottle_shelf.html", "row": "inventory/_bottle_row.html"}
+QUICK_FIELDS = ["remaining_ml", "status", "opened_on", "remaining_before_finish", "updated_at"]
+
+
+def _quick_update(request, pk, change):
+    """Apply `change(bottle) -> (error, notes)` to a locked, write-scoped bottle.
+
+    The rules live in inventory.rules (shared with the bottle form). htmx gets the
+    re-rendered card or list row, with any error or note inline; a plain post
+    redirects back to `next` with the same text as messages.
+    """
+    view = request.POST.get("view")
+    view = view if view in QUICK_TEMPLATES else "shelf"
+    qs = Bottle.objects.select_for_update(of=("self",)).select_related(
+        "product__category", "location", "pick_details"
+    )
+    with transaction.atomic():
+        bottle = get_scoped_object_or_404(qs, request, pk=pk)
+        error, notes = change(bottle)
+        if not error:
+            bottle.save(update_fields=QUICK_FIELDS)
+
+    next_url = request.POST.get("next", "")
+    if not url_has_allowed_host_and_scheme(
+        next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        next_url = reverse("bottle_detail", args=[bottle.pk])
+
+    if request.headers.get("HX-Request") == "true":
+        ctx = {
+            "bottle": bottle,
+            "quick_error": error,
+            "quick_notes": notes,
+            "quick_next": next_url,
+            "quick_open": True,  # keep the list row's controls expanded
+            "quick_oob": view == "shelf",  # also refresh the header status badge
+        }
+        return render(request, QUICK_TEMPLATES[view], ctx)
+    if error:
+        messages.error(request, error)
+    for note in notes:
+        messages.warning(request, note)
+    return redirect(next_url)
+
+
+@require_POST
+def bottle_set_fill(request, pk):
+    """Set remaining_ml to full / ¾ / ½ / ¼ / empty of the bottle's size."""
+    level = request.POST.get("level")
+    if level not in rules.FILL_LEVELS:
+        return HttpResponseBadRequest("Unknown fill level.")
+    return _quick_update(request, pk, lambda b: (rules.set_fill(b, level), []))
+
+
+@require_POST
+def bottle_set_status(request, pk):
+    """Change status (sealed / open / finished / gifted) with the form's rules."""
+    status = request.POST.get("status")
+    if status not in Bottle.Status.values:
+        return HttpResponseBadRequest("Unknown status.")
+    return _quick_update(request, pk, lambda b: rules.change_status(b, status))

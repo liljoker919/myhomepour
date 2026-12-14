@@ -82,6 +82,7 @@ Tests need Postgres (they use the `db` service, or the Postgres service in CI).
   Every path that changes a bottle's status or fill (the form, quick controls) calls them,
   so they can't disagree. An opened bottle can't be resealed; finishing stores
   `remaining_before_finish`, and reopening restores it.
+  Quick fill buttons only act on open bottles (a stray tap can't open a sealed one).
 - **Pours.** `Bottle.record_pour()` is the only code path that decrements `remaining_ml`.
 - **RecipeIngredient** targets exactly one of category, product or pantry_item. This is
   enforced by a DB CheckConstraint; keep it.
