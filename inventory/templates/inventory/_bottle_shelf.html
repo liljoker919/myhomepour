@@ -1,0 +1,19 @@
+{% load inventory_tags %}{% comment %} "On the shelf" card: included by the detail page and returned alone
+   by the quick fill/status controls (#7). {% endcomment %}
+<section class="card shelf" id="shelf">
+  <h2>On the shelf</h2>
+  <div class="fill-meter" role="img" aria-label="Fill level: {{ bottle.fill_label }}">
+    <div class="fill-meter-bar{% if bottle.status == 'sealed' %} sealed{% endif %}" style="width: {{ bottle.fill_percent }}%"></div>
+  </div>
+  <dl class="facts">
+    <dt>Fill</dt><dd><span class="fill">{{ bottle.fill_label }}</span> <span class="muted">{{ bottle.remaining_ml }} / {{ bottle.size_ml }} ml</span></dd>
+    <dt>Status</dt><dd>{{ bottle.get_status_display }}{% if bottle.opened_on %} <span class="muted">· opened {{ bottle.opened_on|date:"M j, Y" }}</span>{% endif %}</dd>
+    <dt>Location</dt><dd>{{ bottle.location.name|default:"—" }}</dd>
+    <dt>Sipping only</dt><dd>{% include "inventory/_sipping_toggle.html" %}</dd>
+    {% if bottle.purchase_price or bottle.purchased_on %}
+      <dt>Bought</dt><dd>{% if bottle.purchase_price %}${{ bottle.purchase_price }}{% endif %}{% if bottle.purchased_on %} <span class="muted">on {{ bottle.purchased_on|date:"M j, Y" }}</span>{% endif %}</dd>
+    {% endif %}
+  </dl>
+  {% quick_controls bottle "shelf" %}
+</section>
+{% if quick_oob %}<span class="badge" id="status-badge" hx-swap-oob="true">{{ bottle.get_status_display }}</span>{% endif %}

@@ -173,3 +173,19 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); fon
 .picker-new { color: var(--accent); font-weight: 600; }
 .new-product-head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem;
   margin: 0 0 .75rem; }
+
+/* Quick fill / status controls (#7) */
+.quick-controls { display: grid; gap: .6rem; margin-top: .9rem; }
+.quick-controls form { margin: 0; }
+.segmented { border: 0; margin: 0; padding: 0; min-width: 0; }
+.segmented legend { font-size: .85rem; font-weight: 600; margin-bottom: .3rem; padding: 0; }
+.segmented button { min-height: 2.75rem; padding: .4rem .7rem; margin: 0 .25rem .3rem 0;
+  background: var(--surface); color: var(--text); border: 1px solid var(--border); font-weight: 500; }
+.segmented button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.segmented button:disabled, .segmented:disabled button { opacity: .45; cursor: not-allowed; }
+.quick-msg { margin: 0; padding: .5rem .7rem; border-radius: var(--radius); border: 1px solid var(--border); }
+.quick-msg.error { border-color: var(--error); }
+.quick-msg.warning { border-color: var(--accent); }
+details.quick { padding: 0 .25rem .5rem; }
+details.quick summary { font-size: .85rem; color: var(--accent); cursor: pointer; padding: .2rem 0; }
+details.quick .quick-controls { margin-top: .4rem; }

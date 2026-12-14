@@ -232,6 +232,11 @@ class Bottle(TimeStampedModel):
         return fill_label(self.status, self.remaining_ml or 0, self.size_ml)
 
     @property
+    def fill_percent(self) -> int:
+        """remaining_ml as a whole percentage of size_ml, for the fill meter."""
+        return round(100 * (self.remaining_ml or 0) / self.size_ml) if self.size_ml else 0
+
+    @property
     def is_pick(self) -> bool:
         return hasattr(self, "pick_details")
 

@@ -237,7 +237,7 @@ def test_full_page_has_form_wired_for_htmx(c, bar):
 
 def test_htmx_request_returns_only_the_partial(c, bar):
     html = c.get(URL, {"q": "eagle"}, **HTMX).content.decode()
-    assert "<html" not in html and "<form" not in html
+    assert "<html" not in html and 'class="filters"' not in html
     assert "Eagle Ten" in html and "1 bottle" in html
 
 

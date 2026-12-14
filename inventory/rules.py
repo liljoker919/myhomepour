@@ -62,3 +62,49 @@ def apply_fill_rules(bottle, previous, *, today=None):
     if opening and not bottle.opened_on:
         bottle.opened_on = today or timezone.localdate()
     return notes
+
+
+# ------------------------------------------------------------ quick controls (#7)
+
+FILL_NOT_OPEN_ERROR = "Only an open bottle has a fill level to set. Open it first."
+
+# key -> (quarters of the bottle, button label). Labels match inventory/fill.py.
+FILL_LEVELS = {
+    "full": (4, "full"),
+    "three_quarters": (3, "¾"),
+    "half": (2, "½"),
+    "quarter": (1, "¼"),
+    "empty": (0, "empty"),
+}
+
+
+def fill_level_ml(size_ml, level):
+    """remaining_ml for a FILL_LEVELS key (rounded down: ¾ of 750 is 562)."""
+    quarters, _label = FILL_LEVELS[level]
+    return size_ml * quarters // 4
+
+
+def set_fill(bottle, level):
+    """Set remaining_ml to a FILL_LEVELS fraction. Returns an error, or None.
+
+    Only for open bottles: a tap on a sealed bottle would open it, and opening
+    can't be undone. Doesn't save.
+    """
+    if bottle.status != S.OPEN:
+        return FILL_NOT_OPEN_ERROR
+    previous = snapshot(bottle)
+    bottle.remaining_ml = fill_level_ml(bottle.size_ml, level)
+    apply_fill_rules(bottle, previous)
+    return None
+
+
+def change_status(bottle, new_status, *, today=None):
+    """Move to new_status with the same rules as the form. Returns (error, notes).
+
+    On error the bottle is left unchanged. Doesn't save.
+    """
+    previous = snapshot(bottle)
+    if error := status_change_error(previous, new_status):
+        return error, []
+    bottle.status = new_status
+    return None, apply_fill_rules(bottle, previous, today=today)

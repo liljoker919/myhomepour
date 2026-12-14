@@ -1,0 +1,27 @@
+{% comment %} Quick fill/status buttons (#7). Each button submits its own value; htmx swaps the
+   card or list row it sits in, and without JS the form posts and redirects to `next`. {% endcomment %}
+<div class="quick-controls">
+  {% if error %}<p class="quick-msg error" role="alert">{{ error }}</p>{% endif %}
+  {% for note in notes %}<p class="quick-msg warning" role="status">{{ note }}</p>{% endfor %}
+  <form method="post" action="{% url 'bottle_set_fill' bottle.pk %}"
+        hx-post="{% url 'bottle_set_fill' bottle.pk %}" hx-target="{{ target }}" hx-swap="outerHTML">
+    {% csrf_token %}<input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="next" value="{{ next }}">
+    <fieldset class="segmented"{% if not can_fill %} disabled{% endif %}>
+      <legend>How much is left{% if not can_fill %} <span class="muted">(open the bottle first)</span>{% endif %}</legend>
+      {% for f in fills %}
+        <button type="submit" name="level" value="{{ f.key }}" aria-pressed="{{ f.pressed|yesno:'true,false' }}">{{ f.label|capfirst }}</button>
+      {% endfor %}
+    </fieldset>
+  </form>
+  <form method="post" action="{% url 'bottle_set_status' bottle.pk %}"
+        hx-post="{% url 'bottle_set_status' bottle.pk %}" hx-target="{{ target }}" hx-swap="outerHTML">
+    {% csrf_token %}<input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="next" value="{{ next }}">
+    <fieldset class="segmented">
+      <legend>Status</legend>
+      {% for s in statuses %}
+        <button type="submit" name="status" value="{{ s.value }}" aria-pressed="{{ s.pressed|yesno:'true,false' }}"
+                {% if s.error and not s.pressed %}disabled title="{{ s.error }}"{% endif %}>{{ s.label }}</button>
+      {% endfor %}
+    </fieldset>
+  </form>
+</div>
