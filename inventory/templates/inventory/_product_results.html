@@ -1,0 +1,15 @@
+{% if q %}
+  <ul class="picker-list">
+    {% for p in results %}
+      <li><button type="button" class="picker-option" hx-get="{% url 'product_choose' p.pk %}"
+                  hx-target="#product-picker" hx-swap="outerHTML">
+        <strong>{{ p.name }}</strong> <span class="muted">{{ p.category.name }}{% if p.style %} · {{ p.style }}{% endif %}</span>
+      </button></li>
+    {% endfor %}
+    <li><button type="button" class="picker-option picker-new"
+                hx-get="{% url 'product_new_fields' %}?name={{ q|urlencode }}"
+                hx-target="#product-picker" hx-swap="outerHTML">
+      + Create new product “{{ q }}”
+    </button></li>
+  </ul>
+{% endif %}

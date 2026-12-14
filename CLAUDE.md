@@ -65,6 +65,10 @@ Tests need Postgres (they use the `db` service, or the Postgres service in CI).
   history restore). List state (search, filters, sort) lives in the query string via
   `hx-push-url`, so views are bookmarkable and Back works. Every page must also work as a
   plain GET without JavaScript.
+- **Forms:** render fields with `includes/field.html` and set `label_suffix=""`. Validate
+  ranges in the form (proof 1–200, size 50–4,500 ml) with messages that say what's allowed.
+  Multi-part forms (bottle + inline new product + pick details) validate everything first,
+  then save in one `transaction.atomic()`.
 - **Fill level** is stored as `remaining_ml`. The label (sealed/full/¾/½/¼/empty) is
   derived in `inventory/fill.py`; never store it.
 - **Never delete bottles.** Finished and gifted bottles are kept, with a status.

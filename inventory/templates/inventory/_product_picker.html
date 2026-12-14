@@ -1,0 +1,23 @@
+{# Product picker: either a chosen product (hidden id + Change) or a search box. #}
+<div id="product-picker" class="product-picker">
+  <input type="hidden" name="product_mode" value="existing">
+  {% if chosen_product %}
+    <input type="hidden" name="product" value="{{ chosen_product.pk }}">
+    <div class="chosen">
+      <div>
+        <strong>{{ chosen_product.name }}</strong>
+        <span class="muted">{{ chosen_product.category.name }}{% if chosen_product.style %} · {{ chosen_product.style }}{% endif %}</span>
+      </div>
+      <button type="button" class="link" hx-get="{% url 'product_picker' %}"
+              hx-target="#product-picker" hx-swap="outerHTML">Change</button>
+    </div>
+  {% else %}
+    <label for="id_product_q">Search your products</label>
+    <input type="search" id="id_product_q" name="product_q" autocomplete="off"
+           placeholder="Type a name or brand" enterkeyhint="search"
+           hx-get="{% url 'product_search' %}" hx-trigger="input changed delay:250ms, search"
+           hx-target="#product-results" hx-sync="this:replace"
+           onkeydown="if (event.key === 'Enter') event.preventDefault()">
+    <div id="product-results" class="product-results" aria-live="polite"></div>
+  {% endif %}
+</div>
