@@ -216,3 +216,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- myhomepour ---
+# Real inventory exports hold personal data: never commit them.
+data/*.csv
+!data/sample_inventory.csv
+media/
+staticfiles/

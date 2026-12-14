@@ -1,0 +1,9 @@
+-r requirements.txt
+pytest==9.2.0
+pytest-django==4.14.0
+ruff==0.17.7
+# transitive
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+Pygments==2.21.0

@@ -1,0 +1,11 @@
+# Runtime dependencies (pinned). Update deliberately; CI runs against these.
+Django==5.2.20
+django-environ==0.14.0
+psycopg[binary]==3.3.10
+pillow==13.0.0
+gunicorn==27.0.1
+whitenoise==6.12.0
+# transitive
+asgiref==3.13.0
+sqlparse==0.6.1
+typing_extensions==4.16.0
