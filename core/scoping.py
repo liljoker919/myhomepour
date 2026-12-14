@@ -9,6 +9,7 @@ Every household-owned model declares how to reach its household:
 Models without HOUSEHOLD_LOOKUP (e.g. Category) are global reference data.
 """
 
+from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Q, QuerySet
 
 
@@ -30,20 +31,67 @@ def is_scoped(model) -> bool:
     return getattr(model, "HOUSEHOLD_LOOKUP", None) is not None
 
 
-def scope_queryset(qs: QuerySet, user) -> QuerySet:
-    """Limit `qs` to rows the user's households own (plus shared global rows).
-    Superusers see everything."""
+def scope_queryset(
+    qs: QuerySet, user, *, superuser_sees_all: bool = False, include_global: bool = True
+) -> QuerySet:
+    """Limit `qs` to rows owned by any of the user's households.
+
+    - superuser_sees_all: only the admin passes True. User-facing views always scope,
+      superusers included, so the app shows a superuser their own bar, not everyone's.
+    - include_global: whether shared household=NULL rows (classic recipes, catalog
+      products) are included. Write views pass False: shared rows are read-only.
+    """
     model = qs.model
-    if not is_scoped(model) or (user and user.is_superuser):
+    if not is_scoped(model):
+        return qs
+    if superuser_sees_all and user is not None and user.is_superuser:
         return qs
     lookup = model.HOUSEHOLD_LOOKUP
     condition = Q(**{f"{lookup}__in": household_ids_for(user)})
-    if getattr(model, "HOUSEHOLD_ALLOWS_GLOBAL", False):
+    if include_global and getattr(model, "HOUSEHOLD_ALLOWS_GLOBAL", False):
         condition |= Q(**{f"{lookup}__isnull": True})
     qs = qs.filter(condition)
     if "__" in lookup:
         qs = qs.distinct()
     return qs
+
+
+def scope_to_household(qs: QuerySet, household_id, *, include_global: bool = True) -> QuerySet:
+    """Limit `qs` to ONE household (plus shared rows where the model allows them).
+
+    Used for form choices: a bottle in household A may only point at A's locations,
+    even when the user also belongs to household B.
+    """
+    model = qs.model
+    if not is_scoped(model):
+        return qs
+    lookup = model.HOUSEHOLD_LOOKUP
+    condition = Q(**{lookup: household_id})
+    if include_global and getattr(model, "HOUSEHOLD_ALLOWS_GLOBAL", False):
+        condition |= Q(**{f"{lookup}__isnull": True})
+    qs = qs.filter(condition)
+    if "__" in lookup:
+        qs = qs.distinct()
+    return qs
+
+
+def household_id_of(obj):
+    """The household id an object belongs to, following HOUSEHOLD_LOOKUP
+    ("household", "bottle__household", ...). None if unset or not traversable."""
+    lookup = getattr(type(obj), "HOUSEHOLD_LOOKUP", None)
+    if lookup is None:
+        return None
+    if lookup == "id":
+        return obj.pk
+    *path, last = lookup.split("__")
+    try:
+        for part in path:
+            obj = getattr(obj, part)
+            if obj is None:
+                return None
+        return getattr(obj, f"{last}_id")
+    except (AttributeError, ObjectDoesNotExist):
+        return None
 
 
 def is_global_row(obj) -> bool:

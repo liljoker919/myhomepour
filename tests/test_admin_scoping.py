@@ -138,3 +138,43 @@ def test_every_admin_page_renders(client, superuser, data, household):
         "/admin/inventory/bottle/?q=Mine",
     ):
         assert client.get(url).status_code == 200, url
+
+
+# --------------------------------------------------------------------- bottles are never deleted
+
+
+def test_superuser_cannot_delete_bottles_in_admin(client, superuser, data):
+    mine, _ = data
+    client.force_login(superuser)
+
+    changelist = client.get("/admin/inventory/bottle/").content.decode()
+    assert "delete_selected" not in changelist  # no bulk delete action
+    assert "mark_reviewed" in changelist  # other actions still there
+
+    change = client.get(f"/admin/inventory/bottle/{mine.pk}/change/").content.decode()
+    assert 'class="deletelink"' not in change  # the Delete button on the change form
+    assert f"/admin/inventory/bottle/{mine.pk}/delete/" not in change
+
+    assert client.get(f"/admin/inventory/bottle/{mine.pk}/delete/").status_code == 403
+    assert (
+        client.post(f"/admin/inventory/bottle/{mine.pk}/delete/", {"post": "yes"}).status_code
+        == 403
+    )
+    assert Bottle.objects.filter(pk=mine.pk).exists()
+
+
+def test_bulk_delete_action_refused(client, superuser, data):
+    client.force_login(superuser)
+    resp = client.post(
+        "/admin/inventory/bottle/",
+        {"action": "delete_selected", "_selected_action": [b.pk for b in data], "post": "yes"},
+    )
+    assert resp.status_code in (200, 302)
+    assert Bottle.objects.count() == 2
+
+
+def test_product_admin_bottle_inline_has_no_delete(client, superuser, data):
+    mine, _ = data
+    client.force_login(superuser)
+    page = client.get(f"/admin/inventory/product/{mine.product_id}/change/").content.decode()
+    assert "bottles-0-DELETE" not in page

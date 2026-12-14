@@ -32,8 +32,25 @@ Tests need Postgres (they use the `db` service, or the Postgres service in CI).
 - **Household owns everything.** New household data gets a `household` FK (or reaches
   one through a parent) and an `added_by`/`user`. Never assume a single household.
   Each model declares `HOUSEHOLD_LOOKUP` (and `HOUSEHOLD_ALLOWS_GLOBAL` when
-  `household=NULL` means shared). Use `core.scoping.scope_queryset` for every
-  user-facing queryset, and `core.admin.HouseholdScopedAdmin` / `Scoped*Inline` in the admin.
+  `household=NULL` means shared).
+- **Scoping rule: reads scope to all of the user's households; creates set
+  `household=request.household`** (a child row takes its parent's household). In views
+  use `core/mixins.py`: `HouseholdQuerysetMixin` (list/detail), `HouseholdWriteMixin`
+  (update/delete; shared rows read-only), `HouseholdCreateMixin` (stamps household +
+  `added_by`/`user`), and `ParentObjectMixin` for children such as a Tasting on a Bottle
+  or an ingredient on a Recipe.
+- **Parent lookups are write-safe.** `get_scoped_object_or_404` excludes shared
+  `household=NULL` rows by default, so a child can't be attached to a shared recipe or
+  product. Pass `include_global=True` only for read-only lookups.
+- **Form choices are scoped to ONE household:** the object's household on edit, the
+  target household on create. Forms with FK fields include
+  `core.forms.HouseholdScopedFormMixin` (the view mixins pass `household=`), so a bottle in
+  household A can never point at household B's location, even for a member of both.
+- **Superusers get no extra access in views.** `scope_queryset(..., superuser_sees_all=False)`
+  is the default; only the admin (`core.admin.HouseholdScopedAdmin` / `Scoped*Inline`)
+  passes `True`.
+- **`request.household` is a `SimpleLazyObject`.** Test it with `if request.household:`,
+  never `is None` (always False for the wrapper).
 - **Every view requires login** (Django's `LoginRequiredMiddleware`). Mark a deliberately
   public view with `@login_not_required`; never turn the middleware off.
 - **`request.household`** is the signed-in user's current household (owned first), set by
@@ -46,6 +63,12 @@ Tests need Postgres (they use the `db` service, or the Postgres service in CI).
 - **Fill level** is stored as `remaining_ml`. The label (sealed/full/¾/½/¼/empty) is
   derived in `inventory/fill.py`; never store it.
 - **Never delete bottles.** Finished and gifted bottles are kept, with a status.
+  Enforced in layers: `Bottle.NO_DELETE` (views refuse DeleteView), no delete in the
+  admin (not even for superusers), and `Bottle.delete()` / `Bottle.objects...delete()`
+  raise `BottleDeletionError` unless called with `allow_delete=True` (reserve that for
+  fixing bad data). Deleting a Household still cascades to everything it owns.
+- Links from household data to other household data use `on_delete=RESTRICT`, not
+  `PROTECT`, so a used product can't be deleted alone but a household deletion works.
 - **Pours.** `Bottle.record_pour()` is the only code path that decrements `remaining_ml`.
 - **RecipeIngredient** targets exactly one of category, product or pantry_item. This is
   enforced by a DB CheckConstraint; keep it.

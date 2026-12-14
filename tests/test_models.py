@@ -179,3 +179,72 @@ def test_ingredient_str(recipe, bourbon):
         requires_bottled_in_bond=True,
     )
     assert str(ing) == "2 oz Bourbon (BiB)"
+
+
+# --------------------------------------------------------------------- bottles are never deleted
+
+
+def test_bottle_delete_raises(make_bottle):
+    from inventory.models import BottleDeletionError
+
+    bottle = make_bottle()
+    with pytest.raises(BottleDeletionError, match="never deleted"):
+        bottle.delete()
+    assert Bottle.objects.filter(pk=bottle.pk).exists()
+
+
+def test_bottle_queryset_delete_raises(make_bottle):
+    from inventory.models import BottleDeletionError
+
+    make_bottle()
+    with pytest.raises(BottleDeletionError):
+        Bottle.objects.all().delete()
+    with pytest.raises(BottleDeletionError):
+        Bottle.objects.filter(status="sealed").delete()
+    assert Bottle.objects.count() == 1
+
+
+def test_bottle_delete_explicit_override(make_bottle):
+    one, two = make_bottle(), make_bottle()
+    one.delete(allow_delete=True)
+    Bottle.objects.filter(pk=two.pk).delete(allow_delete=True)
+    assert not Bottle.objects.exists()
+
+
+def test_household_delete_still_cascades_to_bottles(household, make_bottle):
+    bottle = make_bottle()
+    PickDetails.objects.create(bottle=bottle)
+    household.delete()
+    assert not Bottle.objects.exists()
+    assert not PickDetails.objects.exists()
+
+
+def test_household_delete_cascades_through_recipes_and_pantry(household, make_bottle, bourbon):
+    from recipes.seed import seed_recipes
+
+    make_bottle()
+    seed_recipes(household)  # recipes whose ingredients point at pantry items
+    product = Product.objects.create(household=household, name="Used", category=bourbon)
+    recipe = Recipe.objects.get(household=household, name="Hibiscus Old Fashioned")
+    RecipeIngredient.objects.create(recipe=recipe, product=product)
+    household.delete()
+    assert not Bottle.objects.exists()
+    assert not PantryItem.objects.exists()
+    assert not Recipe.objects.exists()
+    assert not Product.objects.exists()
+
+
+def test_product_with_bottles_cannot_be_deleted_alone(make_bottle):
+    from django.db.models import RestrictedError
+
+    bottle = make_bottle()
+    with pytest.raises(RestrictedError), transaction.atomic():
+        bottle.product.delete()
+
+
+def test_pantry_item_used_in_recipe_cannot_be_deleted_alone(recipe, pantry_item):
+    from django.db.models import RestrictedError
+
+    RecipeIngredient.objects.create(recipe=recipe, pantry_item=pantry_item)
+    with pytest.raises(RestrictedError), transaction.atomic():
+        pantry_item.delete()

@@ -76,12 +76,14 @@ class RecipeIngredient(models.Model):
     requires_bottled_in_bond = models.BooleanField(default=False)
     requires_barrel_proof = models.BooleanField(default=False)
 
+    # RESTRICT (not PROTECT) so deleting a household removes its recipes, products and
+    # pantry items together, while a used product/pantry item can't be deleted alone.
     product = models.ForeignKey(
-        "inventory.Product", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+        "inventory.Product", on_delete=models.RESTRICT, null=True, blank=True, related_name="+"
     )
     pantry_item = models.ForeignKey(
         "inventory.PantryItem",
-        on_delete=models.PROTECT,
+        on_delete=models.RESTRICT,
         null=True,
         blank=True,
         related_name="recipe_uses",
