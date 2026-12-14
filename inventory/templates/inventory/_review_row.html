@@ -1,0 +1,19 @@
+{# One flagged bottle or pantry item. "Mark reviewed" removes the row (htmx) or posts and comes back. #}
+{% if kind == "bottle" %}{% url 'bottle_detail' obj.pk as view_url %}{% url 'bottle_edit' obj.pk as edit_url %}{% url 'review_bottle_done' obj.pk as done_url %}{% else %}{% url 'pantry_edit' obj.pk as edit_url %}{% url 'review_pantry_done' obj.pk as done_url %}{% endif %}
+<li class="review-row" id="review-{{ kind }}-{{ obj.pk }}">
+  <div class="review-main">
+    {% if view_url %}<a class="review-name" href="{{ view_url }}">{{ obj.product.name }}</a>{% else %}<span class="review-name">{{ obj.name }}</span>{% endif %}
+    <span class="bottle-meta">
+      {% if kind == "bottle" %}<span>{{ obj.product.category.name }}</span><span>{{ obj.get_status_display }}</span>{% else %}<span>{{ obj.get_kind_display }}</span>{% endif %}
+      <span>{{ obj.location.name|default:"No location" }}</span>
+      {% if several_households %}<span>{{ obj.household.name }}</span>{% endif %}
+    </span>
+    <p class="review-note">{{ obj.review_note|default:"Flagged for review (no note)." }}</p>
+  </div>
+  <div class="review-actions">
+    <a class="button secondary" href="{{ edit_url }}">Edit</a>
+    <form method="post" action="{{ done_url }}" hx-post="{{ done_url }}" hx-target="closest li" hx-swap="outerHTML">
+      {% csrf_token %}<button type="submit">Mark reviewed</button>
+    </form>
+  </div>
+</li>

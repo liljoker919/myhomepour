@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Review · myhomepour{% endblock %}
+{% block content %}
+<h1>Review</h1>
+{% include "inventory/_review_summary.html" %}
+
+{% if bottles %}
+  <h2 class="group-head">Bottles</h2>
+  <ul class="review-list">
+    {% for obj in bottles %}{% include "inventory/_review_row.html" with kind="bottle" %}{% endfor %}
+  </ul>
+{% endif %}
+
+{% if pantry_items %}
+  <h2 class="group-head">Pantry</h2>
+  <ul class="review-list">
+    {% for obj in pantry_items %}{% include "inventory/_review_row.html" with kind="pantry" %}{% endfor %}
+  </ul>
+{% endif %}
+{% endblock %}

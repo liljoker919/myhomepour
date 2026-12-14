@@ -22,7 +22,7 @@ from core.mixins import (
 )
 from core.scoping import scope_queryset
 
-from . import rules
+from . import review, rules
 from .filters import DEFAULT_SORT, NO_LOCATION, ON_THE_SHELF, BottleFilterForm, PantryFilterForm
 from .forms import (
     COMMON_SIZES_ML,
@@ -682,3 +682,44 @@ class ProductUpdateView(HouseholdWriteMixin, UpdateView):
 
     def get_success_url(self):
         return reverse("product_detail", args=[self.object.pk])
+
+
+# ---------------------------------------------------------------------------- review queue (#12)
+
+
+def review_queue(request):
+    """Bottles and pantry items flagged needs_review, across the user's households."""
+    return render(
+        request,
+        "inventory/review_queue.html",
+        {
+            "bottles": review.flagged_bottles(request.user),
+            "pantry_items": review.flagged_pantry_items(request.user),
+            "several_households": _in_several_households(request.user),
+        },
+    )
+
+
+def _mark_reviewed(request, model, pk, name_of):
+    obj = get_scoped_object_or_404(model, request, pk=pk)  # write-safe lookup
+    if obj.needs_review or obj.review_note:
+        obj.needs_review = False
+        obj.review_note = ""  # it described the problem, which is now dealt with
+        obj.save(update_fields=["needs_review", "review_note", "updated_at"])
+    if request.headers.get("HX-Request") == "true":
+        # Empty main content removes the row; the nav badge and summary update out of band.
+        return render(request, "inventory/_review_done.html", {"oob": True})
+    messages.success(request, f"Marked {name_of(obj)} reviewed.")
+    return redirect("review_queue")
+
+
+@require_POST
+def review_bottle_done(request, pk):
+    return _mark_reviewed(
+        request, Bottle.objects.select_related("product"), pk, lambda b: b.product.name
+    )
+
+
+@require_POST
+def review_pantry_done(request, pk):
+    return _mark_reviewed(request, PantryItem.objects.all(), pk, lambda i: i.name)
