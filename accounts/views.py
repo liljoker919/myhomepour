@@ -13,7 +13,7 @@ def household_create(request):
 
     Phase 1 is create-only; other members are added by the owner in the admin.
     """
-    if request.user.default_household() is not None:
+    if request.household:
         return redirect("home")
     form = HouseholdForm(request.POST or None)
     if request.method == "POST" and form.is_valid():

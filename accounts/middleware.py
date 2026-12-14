@@ -1,7 +1,9 @@
 """Attach the current household to each request and send household-less users
 to the create-household step.
 
-`request.household` is the user's default household (owned first), or None.
+`request.household` is the user's default household (owned first). It is a
+SimpleLazyObject: test it for truthiness (`if request.household:`), never with
+`is None`, which is always False for the wrapper.
 Views that must work without a household (auth, onboarding, admin) are exempt:
 mark a view with @household_not_required to exempt it.
 """
@@ -50,6 +52,6 @@ class HouseholdMiddleware:
         match = request.resolver_match
         if match and (match.namespace in EXEMPT_NAMESPACES or match.url_name in EXEMPT_URL_NAMES):
             return None
-        if _household_for(request) is None:
+        if not request.household:
             return redirect("household_create")
         return None

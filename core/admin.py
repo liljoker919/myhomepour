@@ -19,7 +19,7 @@ class HouseholdScopedMixin:
     """Shared by ModelAdmin and inlines."""
 
     def get_queryset(self, request):
-        return scope_queryset(super().get_queryset(request), request.user)
+        return scope_queryset(super().get_queryset(request), request.user, superuser_sees_all=True)
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         related = db_field.related_model
@@ -33,7 +33,9 @@ class HouseholdScopedMixin:
                 if (hid := default_household_id(request.user)) is not None:
                     kwargs.setdefault("initial", hid)
             elif is_scoped(related):
-                kwargs["queryset"] = scope_queryset(related._default_manager.all(), request.user)
+                kwargs["queryset"] = scope_queryset(
+                    related._default_manager.all(), request.user, superuser_sees_all=True
+                )
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
     def _readonly_global(self, request, obj):

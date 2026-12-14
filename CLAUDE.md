@@ -32,8 +32,19 @@ Tests need Postgres (they use the `db` service, or the Postgres service in CI).
 - **Household owns everything.** New household data gets a `household` FK (or reaches
   one through a parent) and an `added_by`/`user`. Never assume a single household.
   Each model declares `HOUSEHOLD_LOOKUP` (and `HOUSEHOLD_ALLOWS_GLOBAL` when
-  `household=NULL` means shared). Use `core.scoping.scope_queryset` for every
-  user-facing queryset, and `core.admin.HouseholdScopedAdmin` / `Scoped*Inline` in the admin.
+  `household=NULL` means shared).
+- **Scoping rule: reads scope to all of the user's households; creates set
+  `household=request.household`.** In views use the mixins in `core/mixins.py`:
+  `HouseholdQuerysetMixin` (list/detail), `HouseholdWriteMixin` (update/delete; shared
+  rows are read-only), `HouseholdCreateMixin` (stamps household + `added_by`/`user`), and
+  `get_scoped_object_or_404` for function views and for fetching a parent before creating
+  a child row (e.g. the Bottle for a new Tasting). Forms with FK fields include
+  `core.forms.HouseholdScopedFormMixin` so another household's ids can't be submitted.
+- **Superusers get no extra access in views.** `scope_queryset(..., superuser_sees_all=False)`
+  is the default; only the admin (`core.admin.HouseholdScopedAdmin` / `Scoped*Inline`)
+  passes `True`.
+- **`request.household` is a `SimpleLazyObject`.** Test it with `if request.household:`,
+  never `is None` (always False for the wrapper).
 - **Every view requires login** (Django's `LoginRequiredMiddleware`). Mark a deliberately
   public view with `@login_not_required`; never turn the middleware off.
 - **`request.household`** is the signed-in user's current household (owned first), set by
