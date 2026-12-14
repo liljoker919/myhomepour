@@ -63,7 +63,12 @@ Tests need Postgres (they use the `db` service, or the Postgres service in CI).
 - **Fill level** is stored as `remaining_ml`. The label (sealed/full/¾/½/¼/empty) is
   derived in `inventory/fill.py`; never store it.
 - **Never delete bottles.** Finished and gifted bottles are kept, with a status.
-  `Bottle.NO_DELETE = True` makes `HouseholdWriteMixin` refuse a DeleteView for them.
+  Enforced in layers: `Bottle.NO_DELETE` (views refuse DeleteView), no delete in the
+  admin (not even for superusers), and `Bottle.delete()` / `Bottle.objects...delete()`
+  raise `BottleDeletionError` unless called with `allow_delete=True` (reserve that for
+  fixing bad data). Deleting a Household still cascades to everything it owns.
+- Links from household data to other household data use `on_delete=RESTRICT`, not
+  `PROTECT`, so a used product can't be deleted alone but a household deletion works.
 - **Pours.** `Bottle.record_pour()` is the only code path that decrements `remaining_ml`.
 - **RecipeIngredient** targets exactly one of category, product or pantry_item. This is
   enforced by a DB CheckConstraint; keep it.

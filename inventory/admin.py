@@ -44,6 +44,7 @@ class TastingInline(ScopedStackedInline):
 class BottleInline(ScopedTabularInline):
     model = Bottle
     extra = 0
+    can_delete = False  # bottles are never deleted
     fields = [
         "proof",
         "size_ml",
@@ -194,6 +195,11 @@ class BottleAdmin(HouseholdScopedAdmin):
     @admin.display(description="pick", boolean=True)
     def is_pick(self, obj):
         return obj.is_pick
+
+    def has_delete_permission(self, request, obj=None):
+        # Bottles are never deleted (not even by superusers): this also removes the
+        # "delete selected" bulk action and the delete link. Set status instead.
+        return False
 
     @admin.action(description="Mark selected bottles as reviewed")
     def mark_reviewed(self, request, queryset):

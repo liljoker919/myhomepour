@@ -107,11 +107,31 @@ class Product(TimeStampedModel):
         return self.name
 
 
+class BottleDeletionError(Exception):
+    """Raised when code tries to delete a Bottle. Bottles are kept forever."""
+
+
+DELETE_REFUSED = (
+    "Bottles are never deleted: set status to finished or gifted. "
+    "If you really mean it (e.g. fixing a bad import), call delete(allow_delete=True)."
+)
+
+
+class BottleQuerySet(models.QuerySet):
+    def delete(self, *, allow_delete=False):
+        if not allow_delete:
+            raise BottleDeletionError(DELETE_REFUSED)
+        return super().delete()
+
+
 class Bottle(TimeStampedModel):
     """A physical bottle. Finished and gifted bottles are kept, never deleted."""
 
     HOUSEHOLD_LOOKUP = "household"
-    NO_DELETE = True  # views refuse DeleteView; set status to finished / gifted instead
+    # Never deleted: views refuse DeleteView, the admin offers no delete, and
+    # delete() / queryset .delete() raise unless allow_delete=True. Deleting a Household
+    # still cascades (Django's collector uses the plain base manager, not this guard).
+    NO_DELETE = True
 
     class Status(models.TextChoices):
         SEALED = "sealed", "Sealed"
@@ -122,7 +142,9 @@ class Bottle(TimeStampedModel):
     household = models.ForeignKey(
         "accounts.Household", on_delete=models.CASCADE, related_name="bottles"
     )
-    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="bottles")
+    # RESTRICT, not PROTECT: a product with bottles can't be deleted on its own, but a
+    # household deletion (which cascades to both) can remove them together.
+    product = models.ForeignKey(Product, on_delete=models.RESTRICT, related_name="bottles")
     added_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -179,10 +201,17 @@ class Bottle(TimeStampedModel):
             bits.append(self.pick_details.pick_name)
         return " · ".join(bits)
 
+    objects = BottleQuerySet.as_manager()
+
     def save(self, *args, **kwargs):
         if self.remaining_ml is None:
             self.remaining_ml = self.size_ml
         super().save(*args, **kwargs)
+
+    def delete(self, *args, allow_delete=False, **kwargs):
+        if not allow_delete:
+            raise BottleDeletionError(DELETE_REFUSED)
+        return super().delete(*args, **kwargs)
 
     @property
     def category(self):
