@@ -12,6 +12,7 @@ admin.site.index_title = "Home bar"
 urlpatterns = [
     path("", home, name="home"),
     path("accounts/", include("accounts.urls")),
+    path("", include("inventory.urls")),
     path("admin/", admin.site.urls),
 ]
 

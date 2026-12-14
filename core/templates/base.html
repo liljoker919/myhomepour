@@ -14,7 +14,7 @@
       <a class="brand" href="{% url 'home' %}">myhomepour</a>
       {% if user.is_authenticated %}
         <nav class="nav" aria-label="Main">
-          <a href="{% url 'home' %}">Home</a>
+          <a href="{% url 'bottle_list' %}">Bottles</a>
           {% if user.is_staff %}<a href="{% url 'admin:index' %}">Admin</a>{% endif %}
           <span class="who">{{ user.get_username }}{% if request.household %} · {{ request.household.name }}{% endif %}</span>
           <a href="{% url 'password_change' %}">Password</a>

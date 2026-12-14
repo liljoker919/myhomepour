@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Bottles · myhomepour<script>
+  // Keep pushed URLs short and bookmarkable: drop empty filters and the default sort.
+  document.addEventListener("htmx:configRequest", (event) => {
+    if (!event.detail.elt.matches("form.filters")) return;
+    const params = event.detail.parameters;
+    for (const [key, value] of Array.from(params.entries())) {
+      if (value === "" || (key === "sort" && value === "{{ default_sort }}")) params.delete(key);
+    }
+  });
+</script>
+{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Bottles</h1>
+</div>
+
+{# Plain GET form: works without JS. With htmx, changes swap #results and push the URL. #}
+<form class="filters" method="get" action="{% url 'bottle_list' %}"
+      hx-get="{% url 'bottle_list' %}" hx-target="#results" hx-push-url="true"
+      hx-trigger="input changed delay:300ms from:#id_q, search from:#id_q, change, submit"
+      hx-indicator="#results" hx-history="false" role="search">
+  {# hx-history=false: Back re-requests the URL, so the form always matches the results. #}
+  <div class="search-row">
+    <label for="id_q" class="visually-hidden">Search by name or brand</label>
+    <input type="search" name="q" id="id_q" value="{{ filter_form.q.value|default:'' }}"
+           placeholder="Search name or brand" autocomplete="off" enterkeyhint="search">
+    <noscript><button type="submit">Search</button></noscript>
+  </div>
+  <details class="filter-panel" {% if filter_form.active_count %}open{% endif %}>
+    <summary>Filters &amp; sort</summary>
+    <div class="filter-grid">
+      <label>Category {{ filter_form.category }}</label>
+      <label>Location {{ filter_form.location }}</label>
+      <label>Status {{ filter_form.status }}</label>
+      <label>Sort {{ filter_form.sort }}</label>
+      <label class="check">{{ filter_form.sipping }} Sipping only</label>
+      <label class="check">{{ filter_form.review }} Needs review</label>
+    </div>
+    <p class="filter-actions">
+      <noscript><button type="submit">Apply</button></noscript>
+      <a href="{% url 'bottle_list' %}">Clear all</a>
+    </p>
+  </details>
+</form>
+
+<div id="results" aria-live="polite">
+  {% include "inventory/_bottle_results.html" %}
+</div>
+<script>
+  // Keep pushed URLs short and bookmarkable: drop empty filters and the default sort.
+  document.addEventListener("htmx:configRequest", (event) => {
+    if (!event.detail.elt.matches("form.filters")) return;
+    const params = event.detail.parameters;
+    for (const [key, value] of Array.from(params.entries())) {
+      if (value === "" || (key === "sort" && value === "{{ default_sort }}")) params.delete(key);
+    }
+  });
+</script>
+{% endblock %}
