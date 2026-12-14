@@ -22,7 +22,7 @@
 
 <div class="detail-grid">
   {% if bottle.photo %}
-    <figure class="photo"><img src="{{ bottle.photo.url }}" alt="Photo of {{ bottle.product.name }}"></figure>
+    <figure class="photo"><a href="{{ bottle.photo.url }}"><img src="{{ bottle.photo.url }}" alt="Photo of {{ bottle.product.name }}"></a></figure>
   {% endif %}
 
   {% include "inventory/_bottle_shelf.html" %}

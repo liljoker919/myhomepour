@@ -1,9 +1,16 @@
+from django import forms
 from django.contrib import admin
 from django.db.models import Count, Q
 
-from core.admin import HouseholdScopedAdmin, ScopedStackedInline, ScopedTabularInline
+from core.admin import (
+    HouseholdScopedAdmin,
+    ScopedStackedInline,
+    ScopedTabularInline,
+    fill_ownership,
+)
 from core.scoping import household_ids_for
 
+from .forms import BottlePhotoMixin
 from .models import Bottle, Category, Location, PantryItem, PickDetails, Pour, Product, Tasting
 
 # --------------------------------------------------------------------------- filters
@@ -121,8 +128,13 @@ class ProductAdmin(HouseholdScopedAdmin):
         return obj._bottle_count
 
 
+class BottleAdminForm(BottlePhotoMixin, forms.ModelForm):
+    """Admin uploads get the same processing. No Meta: the admin supplies model and fields."""
+
+
 @admin.register(Bottle)
 class BottleAdmin(HouseholdScopedAdmin):
+    form = BottleAdminForm
     list_display = [
         "__str__",
         "category",
@@ -152,6 +164,12 @@ class BottleAdmin(HouseholdScopedAdmin):
     list_select_related = ["product__category", "location", "pick_details"]
     autocomplete_fields = ["product"]
     readonly_fields = ["added_by", "import_key", "created_at", "updated_at"]
+
+    def save_model(self, request, obj, form, change):
+        fill_ownership(obj, request.user)  # the photo path needs the household
+        form.apply_photo(obj)
+        super().save_model(request, obj, form, change)
+
     inlines = [PickDetailsInline, TastingInline]
     actions = ["mark_reviewed"]
     fieldsets = [

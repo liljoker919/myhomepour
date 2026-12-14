@@ -4,13 +4,16 @@ optional store-pick details."""
 from decimal import Decimal
 
 from django import forms
+from django.core.files.storage import default_storage
+from django.core.files.uploadedfile import UploadedFile
+from django.db import transaction
 from django.forms.models import construct_instance
 from django.utils import timezone
 
 from core.forms import HouseholdScopedFormMixin
 from core.text import normalize_name
 
-from . import rules
+from . import photos, rules
 from .filters import category_options
 from .models import (
     Bottle,
@@ -43,7 +46,71 @@ def validate_not_future(value):
 DATE_WIDGET = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
 
 
-class BottleForm(HouseholdScopedFormMixin, forms.ModelForm):
+class PhotoInput(forms.ClearableFileInput):
+    """File input that offers the camera or photo library on phones, and shows the
+    current thumbnail with a "Remove photo" box."""
+
+    template_name = "inventory/widgets/photo_input.html"
+    clear_checkbox_label = "Remove photo"
+
+    def __init__(self, attrs=None):
+        super().__init__({"accept": "image/*", **(attrs or {})})
+
+
+def _delete_files(names):
+    for name in names:
+        default_storage.delete(name)
+
+
+class BottlePhotoMixin:
+    """Photo upload for a Bottle ModelForm (#11), shared by the app form and the admin.
+
+    clean_photo() re-encodes the upload with inventory.photos (rotation, no metadata,
+    size cap, thumbnail). Call apply_photo(bottle) before saving; replaced or removed
+    files are deleted from storage once the transaction commits.
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._processed = None
+        self._clear = False
+        self._old_files = [f.name for f in (self.instance.photo, self.instance.photo_thumb) if f]
+        if "photo" not in self.fields:
+            return
+        field = self.fields["photo"]
+        field.widget = PhotoInput()
+        field.help_text = (
+            f"Take one or pick from your library. JPEG, PNG or WebP, up to "
+            f"{photos.MAX_UPLOAD_MB} MB. Location data is removed."
+        )
+        field.error_messages["invalid_image"] = photos.UNREADABLE
+
+    def clean_photo(self):
+        value = self.cleaned_data.get("photo")
+        if value is False:  # "Remove photo" ticked
+            self._clear = True
+        elif isinstance(value, UploadedFile):
+            try:
+                self._processed = photos.process_photo(value)
+            except photos.PhotoError as exc:
+                raise forms.ValidationError(str(exc)) from exc
+        return value
+
+    def apply_photo(self, bottle):
+        if self._processed:
+            bottle.photo.save(self._processed.full.name, self._processed.full, save=False)
+            bottle.photo_thumb.save(self._processed.thumb.name, self._processed.thumb, save=False)
+        elif self._clear:
+            bottle.photo = ""
+            bottle.photo_thumb = ""
+        else:
+            return
+        old = list(self._old_files)
+        if old:
+            transaction.on_commit(lambda: _delete_files(old))
+
+
+class BottleForm(BottlePhotoMixin, HouseholdScopedFormMixin, forms.ModelForm):
     """The physical bottle. Product comes from the picker (a hidden id), or is created
     inline from NewProductForm. remaining_ml is not edited here (that's #7); it is kept
     consistent with size and status instead."""
@@ -61,6 +128,7 @@ class BottleForm(HouseholdScopedFormMixin, forms.ModelForm):
             "purchased_on",
             "sipping_only",
             "notes",
+            "photo",
             "needs_review",
             "review_note",
         ]

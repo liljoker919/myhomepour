@@ -1,7 +1,8 @@
 {% load inventory_tags %}{% comment %} One list row: included by the results partial and returned alone by the
    quick controls (#7), so the fill badge never goes stale. {% endcomment %}
 <li id="bottle-{{ bottle.pk }}">
-  <a class="bottle-row" href="{% url 'bottle_detail' bottle.pk %}">
+  <a class="bottle-row{% if bottle.photo %} has-thumb{% endif %}" href="{% url 'bottle_detail' bottle.pk %}">
+    {% if bottle.photo %}<img class="thumb" src="{{ bottle.thumb_url }}" alt="" width="42" height="56" loading="lazy">{% endif %}
     <span class="bottle-name">
       {{ bottle.product.name }}{% if bottle.size_ml != 750 %} <span class="muted">{{ bottle.size_ml }} ml</span>{% endif %}
       {% if bottle.is_pick %}<span class="badge badge-pick" title="{{ bottle.pick_details.pick_name|default:'Store pick' }}">Pick</span>{% endif %}

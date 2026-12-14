@@ -238,3 +238,12 @@ button.danger { background: var(--error); border-color: var(--error); }
 .move-bar .field { flex: 1 1 12rem; margin: 0; }
 .select-all { display: inline-flex; align-items: center; gap: .4rem; color: var(--text); font-weight: 600; }
 button.secondary { background: var(--surface); color: var(--accent); border: 1px solid var(--border); }
+
+/* Bottle photos (#11) */
+.bottle-row.has-thumb { display: grid; grid-template-columns: 42px 1fr; gap: .2rem .75rem; align-items: start; }
+.bottle-row.has-thumb .thumb { grid-row: span 2; width: 42px; height: 56px; object-fit: cover;
+  border-radius: 4px; background: var(--border); }
+.photo-current { display: flex; align-items: center; gap: 1rem; margin-bottom: .6rem; }
+.photo-current img { width: 75px; height: 100px; object-fit: cover; border-radius: 6px; background: var(--border); }
+.photo-clear { display: flex; align-items: center; gap: .4rem; font-weight: 600; }
+.photo-section input[type=file] { font: inherit; max-width: 100%; }
