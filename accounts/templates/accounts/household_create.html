@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Create your household · myhomepour{% endblock %}
+{% block content %}
+<div class="narrow card">
+  <h1>Create your household</h1>
+  <p class="muted">Bottles, pantry items and recipes belong to a household. You'll be its owner; other people can be added later.</p>
+  <form method="post">
+    {% csrf_token %}
+    {% include "includes/form.html" %}
+    <button type="submit">Create household</button>
+  </form>
+</div>
+{% endblock %}

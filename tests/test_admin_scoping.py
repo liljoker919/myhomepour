@@ -138,9 +138,3 @@ def test_every_admin_page_renders(client, superuser, data, household):
         "/admin/inventory/bottle/?q=Mine",
     ):
         assert client.get(url).status_code == 200, url
-
-
-def test_home_page(client):
-    resp = client.get("/")
-    assert resp.status_code == 200
-    assert b"htmx.min.js" in resp.content

@@ -4,11 +4,33 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}myhomepour{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+  <header class="site-header">
+    <div class="bar">
+      <a class="brand" href="{% url 'home' %}">myhomepour</a>
+      {% if user.is_authenticated %}
+        <nav class="nav" aria-label="Main">
+          <a href="{% url 'home' %}">Home</a>
+          {% if user.is_staff %}<a href="{% url 'admin:index' %}">Admin</a>{% endif %}
+          <span class="who">{{ user.get_username }}{% if request.household %} · {{ request.household.name }}{% endif %}</span>
+          <a href="{% url 'password_change' %}">Password</a>
+          <form class="inline-form" method="post" action="{% url 'logout' %}">
+            {% csrf_token %}<button type="submit" class="link">Log out</button>
+          </form>
+        </nav>
+      {% endif %}
+    </div>
+  </header>
   <main>
+    {% if messages %}
+      <ul class="messages">
+        {% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}
+      </ul>
+    {% endif %}
     {% block content %}{% endblock %}
   </main>
 </body>

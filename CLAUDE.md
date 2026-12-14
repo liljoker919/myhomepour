@@ -34,6 +34,15 @@ Tests need Postgres (they use the `db` service, or the Postgres service in CI).
   Each model declares `HOUSEHOLD_LOOKUP` (and `HOUSEHOLD_ALLOWS_GLOBAL` when
   `household=NULL` means shared). Use `core.scoping.scope_queryset` for every
   user-facing queryset, and `core.admin.HouseholdScopedAdmin` / `Scoped*Inline` in the admin.
+- **Every view requires login** (Django's `LoginRequiredMiddleware`). Mark a deliberately
+  public view with `@login_not_required`; never turn the middleware off.
+- **`request.household`** is the signed-in user's current household (owned first), set by
+  `accounts.middleware.HouseholdMiddleware`. A user with no household is redirected to
+  the create-household step. Exempt a view with `@household_not_required` only if it must
+  work before onboarding. Phase 1 is create-only: no invites or public sign-up (#29).
+- Templates extend `base.html` (htmx, CSRF header, nav, messages). Styles live in
+  `core/static/css/app.css`; there is no CSS build step. Form fields render through
+  `includes/form.html`.
 - **Fill level** is stored as `remaining_ml`. The label (sealed/full/¾/½/¼/empty) is
   derived in `inventory/fill.py`; never store it.
 - **Never delete bottles.** Finished and gifted bottles are kept, with a status.
