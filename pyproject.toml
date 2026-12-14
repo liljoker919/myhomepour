@@ -1,0 +1,25 @@
+[project]
+name = "myhomepour"
+version = "0.1.0"
+description = "A home-first beverage journal: home bar inventory, store picks, tasting notes."
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["**/migrations/*"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "DJ", "SIM", "RUF"]
+ignore = [
+    "RUF012",  # Django class attributes (Meta, admin lists) are mutable by convention
+    "RUF001", "RUF002", "RUF003",  # intentional typography (fractions, dashes, x-signs)
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["config", "core", "accounts", "inventory", "recipes"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings.test"
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
