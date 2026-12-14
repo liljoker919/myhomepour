@@ -1,0 +1,16 @@
+{# Results partial: rendered inside the full page and returned alone for htmx swaps. #}
+<p class="result-count muted">{{ items|length }} item{{ items|length|pluralize }}</p>
+{% if items %}
+  {% regroup items by get_kind_display as groups %}
+  {% for group in groups %}
+    <h2 class="group-head">{{ group.grouper }}</h2>
+    <ul class="pantry-list">
+      {% for item in group.list %}{% include "inventory/_pantry_row.html" %}{% endfor %}
+    </ul>
+  {% endfor %}
+{% else %}
+  <div class="empty card">
+    <p>No pantry items match.</p>
+    <p><a href="{% url 'pantry_list' %}">Clear search and filters</a> or <a href="{% url 'pantry_add' %}">add one</a></p>
+  </div>
+{% endif %}

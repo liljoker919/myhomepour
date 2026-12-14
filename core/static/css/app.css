@@ -199,3 +199,19 @@ details.quick .quick-controls { margin-top: .4rem; }
 .tasting-actions { display: flex; gap: 1rem; margin: .5rem 0 0; font-size: .9rem; }
 .danger-link { color: var(--error); }
 button.danger { background: var(--error); border-color: var(--error); }
+
+/* Pantry (#9) */
+.pantry-filters .filter-grid { margin-top: .6rem; }
+.group-head { font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
+  margin: 1rem 0 .3rem; }
+.pantry-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
+.pantry-row { display: flex; align-items: center; gap: .75rem; border-bottom: 1px solid var(--border); }
+.pantry-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .15rem;
+  padding: .6rem .25rem; color: inherit; text-decoration: none; }
+.pantry-main:hover, .pantry-main:focus-visible { background: var(--surface); }
+.pantry-name { font-weight: 600; }
+.pantry-row.out .pantry-name { color: var(--muted); }
+.pantry-row form { margin: 0; flex: none; }
+.pantry-row .switch-label { min-width: 4.2rem; font-size: .85rem; }
+.aliases { font-style: italic; }
+.badge-out { border-color: var(--muted); color: var(--muted); }

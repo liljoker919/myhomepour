@@ -241,8 +241,21 @@ class PourAdmin(HouseholdScopedAdmin):
 
 @admin.register(PantryItem)
 class PantryItemAdmin(HouseholdScopedAdmin):
-    list_display = ["name", "kind", "quantity", "location", "house_recipe", "needs_review"]
-    list_filter = ["kind", ("location", admin.RelatedOnlyFieldListFilter), "needs_review"]
+    list_display = [
+        "name",
+        "kind",
+        "in_stock",
+        "quantity",
+        "location",
+        "house_recipe",
+        "needs_review",
+    ]
+    list_filter = [
+        "kind",
+        "in_stock",
+        ("location", admin.RelatedOnlyFieldListFilter),
+        "needs_review",
+    ]
     search_fields = ["name", "notes"]
     list_select_related = ["location", "house_recipe"]
     readonly_fields = ["added_by", "import_key"]

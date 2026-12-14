@@ -342,9 +342,12 @@ class InventoryImporter:
         if review:
             self.report.needs_review.append(p_note(row_no, name, review))
 
-        item = PantryItem.objects.filter(
-            household=self.household, normalized_name=normalize_name(clean_name)
-        ).first()
+        # Reuse an item with this name or alias (e.g. a staple from seed_recipes).
+        norm = normalize_name(clean_name)
+        matches = list(PantryItem.objects.filter(household=self.household).named([norm]))
+        item = next(
+            (i for i in matches if i.normalized_name == norm), matches[0] if matches else None
+        )
         if item is None:
             item = PantryItem.objects.create(
                 household=self.household,
@@ -367,6 +370,7 @@ class InventoryImporter:
 
         # Matched an existing item (e.g. a staple from seed_recipes): fill blanks only.
         item.import_key = key
+        item.in_stock = True  # it's in the inventory sheet, so it's on hand
         item.quantity = item.quantity or quantity
         item.location = item.location or self._location(location_name)
         item.notes = item.notes or notes

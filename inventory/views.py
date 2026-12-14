@@ -21,9 +21,16 @@ from core.mixins import (
 from core.scoping import scope_queryset
 
 from . import rules
-from .filters import DEFAULT_SORT, BottleFilterForm
-from .forms import COMMON_SIZES_ML, BottleForm, NewProductForm, PickDetailsForm, TastingForm
-from .models import Bottle, Product, Tasting
+from .filters import DEFAULT_SORT, BottleFilterForm, PantryFilterForm
+from .forms import (
+    COMMON_SIZES_ML,
+    BottleForm,
+    NewProductForm,
+    PantryItemForm,
+    PickDetailsForm,
+    TastingForm,
+)
+from .models import Bottle, PantryItem, Product, Tasting
 
 
 def is_htmx_partial(request) -> bool:
@@ -371,3 +378,82 @@ class TastingDeleteView(OwnTastingMixin, DeleteView):
     def form_valid(self, form):
         messages.success(self.request, "Tasting deleted.")
         return super().form_valid(form)
+
+
+# ---------------------------------------------------------------------------- pantry (#9)
+
+
+class PantryListView(HouseholdQuerysetMixin, ListView):
+    """Mixers, bitters, syrups, citrus and botanicals: search, kind and stock filters
+    in the query string, grouped by kind. Same htmx partial pattern as the bottle list."""
+
+    model = PantryItem
+    context_object_name = "items"
+
+    def get_queryset(self):
+        self.filter_form = PantryFilterForm(self.request.GET)
+        return self.filter_form.filter(super().get_queryset().select_related("location"))
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(filter_form=self.filter_form, **kwargs)
+
+    def get_template_names(self):
+        if is_htmx_partial(self.request):
+            return ["inventory/_pantry_results.html"]
+        return ["inventory/pantry_list.html"]
+
+    def render_to_response(self, context, **response_kwargs):
+        response = super().render_to_response(context, **response_kwargs)
+        patch_vary_headers(response, ["HX-Request"])
+        return response
+
+
+class PantryItemCreateView(HouseholdCreateMixin, CreateView):
+    model = PantryItem
+    form_class = PantryItemForm
+    template_name = "inventory/pantry_form.html"
+
+    def form_valid(self, form):
+        messages.success(self.request, f"Added {form.instance.name}.")
+        return super().form_valid(form)
+
+    def get_success_url(self):
+        return reverse("pantry_list")
+
+
+class PantryItemUpdateView(HouseholdWriteMixin, UpdateView):
+    """Edit, including marking it out of stock. Pantry items are never deleted here:
+    recipes point at them, and out of stock is the way to retire one."""
+
+    model = PantryItem
+    form_class = PantryItemForm
+    template_name = "inventory/pantry_form.html"
+
+    def form_valid(self, form):
+        messages.success(self.request, f"Saved {form.instance.name}.")
+        return super().form_valid(form)
+
+    def get_success_url(self):
+        return reverse("pantry_list")
+
+
+@require_POST
+def pantry_set_stock(request, pk):
+    """Set (not toggle) in_stock, so a double tap can't flip it back.
+
+    htmx gets the re-rendered row; a plain post redirects back to `next`.
+    """
+    qs = PantryItem.objects.select_related("location")
+    item = get_scoped_object_or_404(qs, request, pk=pk)
+    value = request.POST.get("in_stock") == "on"
+    if item.in_stock != value:
+        item.in_stock = value
+        item.save(update_fields=["in_stock", "updated_at"])
+    next_url = request.POST.get("next", "")
+    if not url_has_allowed_host_and_scheme(
+        next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        next_url = reverse("pantry_list")
+    if request.headers.get("HX-Request") == "true":
+        return render(request, "inventory/_pantry_row.html", {"item": item, "next": next_url})
+    return redirect(next_url)
