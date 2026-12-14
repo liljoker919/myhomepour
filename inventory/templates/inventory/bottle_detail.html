@@ -1,8 +1,109 @@
 {% extends "base.html" %}
+{% load inventory_tags %}
 {% block title %}{{ bottle.product.name }} · myhomepour{% endblock %}
 {% block content %}
-  <p><a href="{% url 'bottle_list' %}">&larr; Bottles</a></p>
-  <h1>{{ bottle.product.name }}</h1>
-  <p class="muted">{{ bottle.product.category.name }} · {{ bottle.fill_label }} · {{ bottle.location.name|default:"No location" }}</p>
-  <p class="muted">The full bottle page is coming in #5.</p>
+<p class="back"><a href="{% url 'bottle_list' %}">&larr; Bottles</a></p>
+
+<div class="detail-head">
+  <div>
+    <h1>{{ bottle.product.name }}{% if bottle.size_ml != 750 %} <span class="muted size">{{ bottle.size_ml }} ml</span>{% endif %}</h1>
+    <p class="badges">
+      {% if bottle.is_pick %}<span class="badge badge-pick">Store pick</span>{% endif %}
+      {% if bottle.needs_review %}<span class="badge badge-review">Needs review</span>{% endif %}
+      <span class="badge">{{ bottle.get_status_display }}</span>
+    </p>
+  </div>
+  <a class="button" href="{% url 'bottle_edit' bottle.pk %}">Edit</a>
+</div>
+
+{% if bottle.needs_review and bottle.review_note %}
+  <p class="review-note card">Review: {{ bottle.review_note }}</p>
+{% endif %}
+
+<div class="detail-grid">
+  {% if bottle.photo %}
+    <figure class="photo"><img src="{{ bottle.photo.url }}" alt="Photo of {{ bottle.product.name }}"></figure>
+  {% endif %}
+
+  <section class="card">
+    <h2>On the shelf</h2>
+    <div class="fill-meter" role="img" aria-label="Fill level: {{ bottle.fill_label }}">
+      <div class="fill-meter-bar{% if bottle.status == 'sealed' %} sealed{% endif %}" style="width: {{ fill_percent }}%"></div>
+    </div>
+    <dl class="facts">
+      <dt>Fill</dt><dd><span class="fill">{{ bottle.fill_label }}</span> <span class="muted">{{ bottle.remaining_ml }} / {{ bottle.size_ml }} ml</span></dd>
+      <dt>Status</dt><dd>{{ bottle.get_status_display }}{% if bottle.opened_on %} <span class="muted">· opened {{ bottle.opened_on|date:"M j, Y" }}</span>{% endif %}</dd>
+      <dt>Location</dt><dd>{{ bottle.location.name|default:"—" }}</dd>
+      <dt>Sipping only</dt><dd>{% include "inventory/_sipping_toggle.html" %}</dd>
+      {% if bottle.purchase_price or bottle.purchased_on %}
+        <dt>Bought</dt><dd>{% if bottle.purchase_price %}${{ bottle.purchase_price }}{% endif %}{% if bottle.purchased_on %} <span class="muted">on {{ bottle.purchased_on|date:"M j, Y" }}</span>{% endif %}</dd>
+      {% endif %}
+    </dl>
+  </section>
+
+  <section class="card">
+    <h2>Product</h2>
+    <dl class="facts">
+      <dt>Category</dt><dd>{{ bottle.product.category }}</dd>
+      {% if bottle.product.style %}<dt>Style</dt><dd>{{ bottle.product.style }}</dd>{% endif %}
+      {% if bottle.effective_proof %}
+        <dt>Proof</dt><dd>{{ bottle.effective_proof|proof }}{% if bottle.proof is None %} <span class="muted">(product default)</span>{% endif %}</dd>
+      {% endif %}
+      {% if bottle.product.age_years %}<dt>Age</dt><dd>{{ bottle.product.age_years }} years</dd>{% endif %}
+      {% if bottle.product.brand %}<dt>Brand</dt><dd>{{ bottle.product.brand }}</dd>{% endif %}
+      {% if bottle.product.distillery %}<dt>Distillery</dt><dd>{{ bottle.product.distillery }}</dd>{% endif %}
+      {% if bottle.product.mashbill %}<dt>Mashbill</dt><dd>{{ bottle.product.mashbill }}</dd>{% endif %}
+      {% if bottle.product.is_bottled_in_bond or bottle.product.is_barrel_proof %}
+        <dt>Also</dt><dd>{% if bottle.product.is_bottled_in_bond %}Bottled in bond{% endif %}{% if bottle.product.is_bottled_in_bond and bottle.product.is_barrel_proof %} · {% endif %}{% if bottle.product.is_barrel_proof %}Barrel proof{% endif %}</dd>
+      {% endif %}
+    </dl>
+  </section>
+
+  {% if bottle.is_pick %}
+    {% with pick=bottle.pick_details %}
+    <section class="card pick">
+      <h2>Store pick</h2>
+      <dl class="facts">
+        {% if pick.pick_name %}<dt>Pick</dt><dd>{{ pick.pick_name }}</dd>{% endif %}
+        {% if pick.store %}<dt>Store</dt><dd>{{ pick.store }}</dd>{% endif %}
+        {% if pick.barrel_no %}<dt>Barrel</dt><dd>{{ pick.barrel_no }}</dd>{% endif %}
+        {% if pick.warehouse %}<dt>Warehouse</dt><dd>{{ pick.warehouse }}</dd>{% endif %}
+        {% if pick.rick %}<dt>Rick</dt><dd>{{ pick.rick }}</dd>{% endif %}
+        {% if pick.bottled_on %}<dt>Bottled</dt><dd>{{ pick.bottled_on|date:"M j, Y" }}</dd>{% endif %}
+      </dl>
+      {% if not pick.pick_name and not pick.store and not pick.barrel_no and not pick.warehouse and not pick.rick and not pick.bottled_on %}
+        <p class="muted">No pick details recorded yet.</p>
+      {% endif %}
+    </section>
+    {% endwith %}
+  {% endif %}
+
+  {% if bottle.notes %}
+    <section class="card">
+      <h2>Notes</h2>
+      <p class="notes">{{ bottle.notes|linebreaksbr }}</p>
+    </section>
+  {% endif %}
+</div>
+
+<section class="tastings">
+  <h2>Tastings</h2>
+  {% for t in tastings %}
+    <article class="tasting card">
+      <header>
+        <strong>{{ t.tasted_on|date:"M j, Y" }}</strong>
+        {% if t.user %}<span class="muted">· {{ t.user.get_username }}</span>{% endif %}
+        {% if t.rating is not None %}<span class="rating">{{ t.rating }}<span class="muted">/100</span></span>{% endif %}
+      </header>
+      <dl class="facts">
+        {% if t.nose %}<dt>Nose</dt><dd>{{ t.nose|linebreaksbr }}</dd>{% endif %}
+        {% if t.palate %}<dt>Palate</dt><dd>{{ t.palate|linebreaksbr }}</dd>{% endif %}
+        {% if t.finish %}<dt>Finish</dt><dd>{{ t.finish|linebreaksbr }}</dd>{% endif %}
+        {% if t.notes %}<dt>Notes</dt><dd>{{ t.notes|linebreaksbr }}</dd>{% endif %}
+      </dl>
+    </article>
+  {% empty %}
+    <p class="muted">No tastings yet.</p>
+  {% endfor %}
+</section>
 {% endblock %}

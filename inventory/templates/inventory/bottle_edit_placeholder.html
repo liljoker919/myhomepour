@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Edit {{ bottle.product.name }} · myhomepour{% endblock %}
+{% block content %}
+<p class="back"><a href="{% url 'bottle_detail' bottle.pk %}">&larr; {{ bottle.product.name }}</a></p>
+<div class="card">
+  <h1>Edit bottle</h1>
+  <p>The edit form is coming in #6.</p>
+  {% if user.is_staff %}
+    <p><a class="button" href="{% url 'admin:inventory_bottle_change' bottle.pk %}">Edit in the admin for now</a></p>
+  {% endif %}
+</div>
+{% endblock %}
