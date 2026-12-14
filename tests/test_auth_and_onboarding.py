@@ -47,11 +47,11 @@ def test_static_files_do_not_require_login(client):
 
 def test_base_layout(client, user):
     client.force_login(user)
-    body = client.get("/").content.decode()
+    body = client.get("/", follow=True).content.decode()  # "/" redirects to the bottle list
     assert "vendor/htmx.min.js" in body
     assert 'hx-headers=\'{"X-CSRFToken": "' in body
     assert "css/app.css" in body
-    assert "Test House" in body  # household name in nav and heading
+    assert "Test House" in body  # household name in the nav
     assert reverse("logout") in body
 
 
@@ -61,7 +61,8 @@ def test_base_layout(client, user):
 def test_login_and_redirect_home(client, user):
     resp = client.post(reverse("login"), {"username": "owner", "password": "pw"})
     assert resp.status_code == 302 and resp.url == reverse("home")
-    assert client.get("/").status_code == 200
+    assert client.get("/").url == reverse("bottle_list")
+    assert client.get(reverse("bottle_list")).status_code == 200
 
 
 def test_login_respects_next(client, user):
@@ -143,7 +144,7 @@ def test_create_household_makes_user_owner(client, no_household_user):
     household = Household.objects.get(name="Newbie Bar")
     membership = HouseholdMembership.objects.get(user=no_household_user)
     assert membership.household == household and membership.role == "owner"
-    assert "Newbie Bar" in client.get("/").content.decode()
+    assert "Newbie Bar" in client.get("/", follow=True).content.decode()
 
 
 def test_create_household_requires_name(client, no_household_user):

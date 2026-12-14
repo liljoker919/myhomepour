@@ -60,6 +60,11 @@ Tests need Postgres (they use the `db` service, or the Postgres service in CI).
 - Templates extend `base.html` (htmx, CSRF header, nav, messages). Styles live in
   `core/static/css/app.css`; there is no CSS build step. Form fields render through
   `includes/form.html`.
+- **htmx pages:** one server-rendered partial (`_*.html`) is included by the full page and
+  returned alone for htmx swaps (`inventory.views.is_htmx_partial`: `HX-Request` and not a
+  history restore). List state (search, filters, sort) lives in the query string via
+  `hx-push-url`, so views are bookmarkable and Back works. Every page must also work as a
+  plain GET without JavaScript.
 - **Fill level** is stored as `remaining_ml`. The label (sealed/full/¾/½/¼/empty) is
   derived in `inventory/fill.py`; never store it.
 - **Never delete bottles.** Finished and gifted bottles are kept, with a status.

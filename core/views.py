@@ -1,5 +1,6 @@
-from django.shortcuts import render
+from django.shortcuts import redirect
 
 
 def home(request):
-    return render(request, "core/home.html")
+    """The bottle list is the app's main screen."""
+    return redirect("bottle_list")

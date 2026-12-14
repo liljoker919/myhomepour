@@ -1,6 +1,0 @@
-{% extends "base.html" %}
-{% block content %}
-  <h1>{{ request.household.name }}</h1>
-  <p class="muted">The bar is being stocked: the bottle list is coming next.</p>
-  {% if user.is_staff %}<p><a href="{% url 'admin:index' %}">Manage the bar in the admin</a></p>{% endif %}
-{% endblock %}

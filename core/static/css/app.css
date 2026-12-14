@@ -49,3 +49,52 @@ button, .button { display: inline-block; font: inherit; font-weight: 600; cursor
 button.link { background: none; border: 0; padding: 0; color: var(--accent); font-weight: 400;
   text-decoration: underline; }
 .inline-form { display: inline; margin: 0; }
+
+/* ---- utilities */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; }
+.badge { display: inline-block; font-size: .75rem; font-weight: 600; line-height: 1.4;
+  padding: 0 .45rem; border-radius: 999px; border: 1px solid var(--border);
+  color: var(--muted); vertical-align: middle; }
+.badge-pick { border-color: var(--accent); color: var(--accent); }
+.badge-review { border-color: var(--error); color: var(--error); }
+
+/* ---- bottle list */
+.page-head { display: flex; align-items: baseline; gap: 1rem; }
+.page-head h1 { margin: .25rem 0 .75rem; }
+.filters { margin-bottom: .75rem; }
+.search-row { display: flex; gap: .5rem; }
+.search-row input { flex: 1; min-width: 0; padding: .6rem .7rem; font: inherit; color: inherit;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.filter-panel { margin-top: .5rem; }
+.filter-panel summary { cursor: pointer; color: var(--accent); padding: .25rem 0; }
+.filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: .6rem 1rem; padding: .5rem 0; }
+.filter-grid label { font-weight: 600; font-size: .9rem; margin: 0; }
+.filter-grid select { display: block; width: 100%; margin-top: .2rem; padding: .45rem; font: inherit;
+  color: inherit; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); }
+.filter-grid .check { display: flex; align-items: center; gap: .4rem; font-weight: 400; }
+.filter-actions { margin: .25rem 0 0; font-size: .9rem; }
+
+#results.htmx-request { opacity: .6; transition: opacity .15s; }
+.result-count { margin: .25rem 0 .5rem; }
+.bottle-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
+.bottle-list li { border-bottom: 1px solid var(--border); }
+.bottle-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .2rem 1rem;
+  padding: .65rem .25rem; color: inherit; text-decoration: none; }
+.bottle-row:hover, .bottle-row:focus-visible { background: var(--surface); }
+.bottle-name { font-weight: 600; flex: 1 1 18rem; min-width: 0; }
+.bottle-meta { display: flex; flex-wrap: wrap; gap: .15rem .9rem; color: var(--muted);
+  font-size: .9rem; align-items: center; }
+.fill { font-variant-numeric: tabular-nums; padding: 0 .4rem; border-radius: 4px;
+  background: var(--bg); border: 1px solid var(--border); color: var(--text); }
+.fill-sealed { border-style: dashed; }
+.fill-empty { color: var(--muted); }
+.empty { text-align: center; }
+
+@media (max-width: 480px) {
+  main { padding: .75rem; }
+  .bottle-meta { gap: .1rem .7rem; font-size: .85rem; }
+  .nav .who { display: none; }
+}
