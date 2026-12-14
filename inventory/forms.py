@@ -184,22 +184,21 @@ class BottleForm(BottlePhotoMixin, HouseholdScopedFormMixin, forms.ModelForm):
         return rules.apply_fill_rules(bottle, self._original)
 
 
-class NewProductForm(forms.ModelForm):
-    """Inline 'create a new product' fields, shown when the search finds nothing.
-    Only product-level facts: barrel-specific ones stay on the Bottle / PickDetails."""
+def validate_age(value):
+    if value is not None and not (1 <= value <= 100):
+        raise forms.ValidationError(
+            "Age must be between 1 and 100 years. Leave it blank if none is stated."
+        )
+
+
+class ProductFormBase(forms.ModelForm):
+    """Shared by the inline new-product fields (#6) and the product edit page (#30).
+    Only product-level facts: barrel-specific ones (pick proof, barrel number) stay on
+    the Bottle / PickDetails."""
 
     class Meta:
         model = Product
-        fields = [
-            "name",
-            "category",
-            "style",
-            "brand",
-            "default_proof",
-            "age_years",
-            "is_bottled_in_bond",
-            "is_barrel_proof",
-        ]
+        fields = []
         labels = {"default_proof": "Usual proof", "age_years": "Age (years)"}
         widgets = {
             "default_proof": forms.NumberInput(attrs={"step": "0.1", "inputmode": "decimal"}),
@@ -213,30 +212,86 @@ class NewProductForm(forms.ModelForm):
         self.fields["category"] = forms.TypedChoiceField(
             choices=[("", "Choose a category"), *category_options(list(Category.objects.all()))],
             coerce=int,
+            initial=self.instance.category_id if self.instance.pk else None,
         )
         self.fields["default_proof"].validators.append(validate_proof)
+        if "age_years" in self.fields:
+            self.fields["age_years"].validators.append(validate_age)
 
     def clean_category(self):
         return Category.objects.get(pk=self.cleaned_data["category"])
+
+    def clean_name(self):
+        return " ".join(self.cleaned_data["name"].split())
+
+    def duplicate_message(self, name, category):
+        return f'You already have "{name}" in {category.name}.'
 
     def clean(self):
         cleaned = super().clean()
         name, category = cleaned.get("name"), cleaned.get("category")
         if name and category:
-            exists = Product.objects.filter(
-                household_id=self.household_id, name__iexact=name.strip(), category=category
-            ).exists()
-            if exists:
-                self.add_error(
-                    "name",
-                    f'You already have "{name}" in {category.name}: search and pick it instead.',
+            exists = (
+                Product.objects.filter(
+                    household_id=self.household_id, name__iexact=name, category=category
                 )
+                .exclude(pk=self.instance.pk)
+                .exists()
+            )
+            if exists:
+                self.add_error("name", self.duplicate_message(name, category))
         return cleaned
 
     def _post_clean(self):
         # The household isn't a form field; set it before model validation runs.
         self.instance.household_id = self.household_id
         super()._post_clean()
+
+
+class NewProductForm(ProductFormBase):
+    """Inline 'create a new product' fields, shown when the search finds nothing."""
+
+    class Meta(ProductFormBase.Meta):
+        fields = [
+            "name",
+            "category",
+            "style",
+            "brand",
+            "default_proof",
+            "age_years",
+            "is_bottled_in_bond",
+            "is_barrel_proof",
+        ]
+
+    def duplicate_message(self, name, category):
+        return f'You already have "{name}" in {category.name}: search and pick it instead.'
+
+
+class ProductForm(ProductFormBase):
+    """Edit a product (#30). Changes apply to every bottle of it."""
+
+    class Meta(ProductFormBase.Meta):
+        fields = [
+            "name",
+            "category",
+            "style",
+            "brand",
+            "distillery",
+            "age_years",
+            "default_proof",
+            "mashbill",
+            "is_bottled_in_bond",
+            "is_barrel_proof",
+        ]
+        help_texts = {
+            "default_proof": "The usual proof. A specific bottle's proof (a barrel-proof pick, "
+            "say) goes on that bottle.",
+            "mashbill": 'e.g. "75% corn, 13% rye, 12% malted barley"',
+        }
+
+    def __init__(self, *args, instance, **kwargs):
+        # Duplicate checks run within the product's own household.
+        super().__init__(*args, instance=instance, household_id=instance.household_id, **kwargs)
 
 
 class PickDetailsForm(forms.ModelForm):

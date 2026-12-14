@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Edit {{ object.name }} · myhomepour{% endblock %}
+{% block content %}
+<p class="back"><a href="{% url 'product_detail' object.pk %}">&larr; {{ object.name }}</a></p>
+<h1>Edit product</h1>
+<p class="muted">
+  Changes apply to {% if bottle_count == 1 %}its 1 bottle{% else %}all {{ bottle_count }} bottles{% endif %} of {{ object.name }}.
+  {% if inherits_proof_count %}{{ inherits_proof_count }} of them {{ inherits_proof_count|pluralize:"has,have" }} no proof of {{ inherits_proof_count|pluralize:"its,their" }} own and show{{ inherits_proof_count|pluralize:"s," }} the usual proof.{% endif %}
+  Pick details and barrel numbers are on each bottle.
+</p>
+
+<form method="post" class="card" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<ul class="errorlist">{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+  {% include "includes/field.html" with field=form.name %}
+  <div class="form-grid">
+    {% include "includes/field.html" with field=form.category %}
+    {% include "includes/field.html" with field=form.style %}
+    {% include "includes/field.html" with field=form.brand %}
+    {% include "includes/field.html" with field=form.distillery %}
+    {% include "includes/field.html" with field=form.age_years %}
+    {% include "includes/field.html" with field=form.default_proof %}
+  </div>
+  {% include "includes/field.html" with field=form.mashbill %}
+  {% include "includes/field.html" with field=form.is_bottled_in_bond %}
+  {% include "includes/field.html" with field=form.is_barrel_proof %}
+  <p class="form-actions">
+    <button type="submit">Save changes</button>
+    <a href="{% url 'product_detail' object.pk %}">Cancel</a>
+  </p>
+</form>
+{% endblock %}

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% load inventory_tags %}
+{% block title %}{{ product.name }} · myhomepour{% endblock %}
+{% block content %}
+<p class="back"><a href="{% url 'bottle_list' %}">&larr; Bottles</a></p>
+
+<div class="detail-head">
+  <div>
+    <h1>{{ product.name }}</h1>
+    {% if not can_edit %}<p class="badges"><span class="badge">Shared catalog</span></p>{% endif %}
+  </div>
+  {% if can_edit %}<a class="button" href="{% url 'product_edit' product.pk %}">Edit</a>{% endif %}
+</div>
+
+<div class="detail-grid">
+  <section class="card">
+    <h2>Product</h2>
+    {% include "inventory/_product_facts.html" %}
+    {% if not can_edit %}<p class="muted small">Shared catalog products are read-only.</p>{% endif %}
+  </section>
+
+  <section class="card product-bottles">
+    <h2>Your bottles <span class="muted">({{ bottles|length }})</span></h2>
+    {% if bottles %}
+      <ul class="plain-list">
+        {% for b in bottles %}
+          <li>
+            <a href="{% url 'bottle_detail' b.pk %}">
+              <span class="bottle-name">{{ b.size_ml }} ml{% if b.proof %} · {{ b.proof|proof }} proof{% endif %}</span>
+              <span class="bottle-meta">
+                <span class="fill">{{ b.fill_label }}</span>
+                {% if b.status == "finished" or b.status == "gifted" %}<span class="badge">{{ b.get_status_display }}</span>{% endif %}
+                {% if b.is_pick %}<span class="badge badge-pick">{{ b.pick_details.pick_name|default:"Pick" }}</span>{% endif %}
+                <span>{{ b.location.name|default:"No location" }}</span>
+              </span>
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+      <p class="muted small">{{ on_shelf_count }} on the shelf{% if on_shelf_count != bottles|length %}, {{ bottles|length }} in all{% endif %}.</p>
+    {% else %}
+      <p class="muted">No bottles of it in your households.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -28,21 +28,11 @@
   {% include "inventory/_bottle_shelf.html" %}
 
   <section class="card">
-    <h2>Product</h2>
-    <dl class="facts">
-      <dt>Category</dt><dd>{{ bottle.product.category }}</dd>
-      {% if bottle.product.style %}<dt>Style</dt><dd>{{ bottle.product.style }}</dd>{% endif %}
-      {% if bottle.effective_proof %}
-        <dt>Proof</dt><dd>{{ bottle.effective_proof|proof }}{% if bottle.proof is None %} <span class="muted">(product default)</span>{% endif %}</dd>
-      {% endif %}
-      {% if bottle.product.age_years %}<dt>Age</dt><dd>{{ bottle.product.age_years }} years</dd>{% endif %}
-      {% if bottle.product.brand %}<dt>Brand</dt><dd>{{ bottle.product.brand }}</dd>{% endif %}
-      {% if bottle.product.distillery %}<dt>Distillery</dt><dd>{{ bottle.product.distillery }}</dd>{% endif %}
-      {% if bottle.product.mashbill %}<dt>Mashbill</dt><dd>{{ bottle.product.mashbill }}</dd>{% endif %}
-      {% if bottle.product.is_bottled_in_bond or bottle.product.is_barrel_proof %}
-        <dt>Also</dt><dd>{% if bottle.product.is_bottled_in_bond %}Bottled in bond{% endif %}{% if bottle.product.is_bottled_in_bond and bottle.product.is_barrel_proof %} · {% endif %}{% if bottle.product.is_barrel_proof %}Barrel proof{% endif %}</dd>
-      {% endif %}
-    </dl>
+    <div class="section-head">
+      <h2>Product</h2>
+      <a href="{% url 'product_detail' bottle.product.pk %}">All bottles &amp; edit</a>
+    </div>
+    {% include "inventory/_product_facts.html" with product=bottle.product %}
   </section>
 
   {% if bottle.is_pick %}
