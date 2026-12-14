@@ -98,3 +98,43 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); fon
   .bottle-meta { gap: .1rem .7rem; font-size: .85rem; }
   .nav .who { display: none; }
 }
+
+/* ---- bottle detail */
+.back { margin: 0 0 .5rem; font-size: .95rem; }
+.detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.detail-head h1 { margin: 0; line-height: 1.2; }
+.detail-head .size { font-size: 1rem; font-weight: 400; }
+.badges { display: flex; flex-wrap: wrap; gap: .35rem; margin: .4rem 0 1rem; }
+.review-note { border-color: var(--error); margin: 0 0 1rem; padding: .6rem .9rem; }
+.detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--gap); margin-bottom: 1.5rem; }
+.detail-grid h2, .tastings h2 { font-size: 1rem; margin: 0 0 .6rem; text-transform: uppercase;
+  letter-spacing: .04em; color: var(--muted); }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1rem; margin: 0; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.photo { margin: 0; }
+.photo img { width: 100%; max-height: 420px; object-fit: contain; border-radius: var(--radius);
+  background: var(--surface); border: 1px solid var(--border); }
+.fill-meter { height: .6rem; border-radius: 999px; background: var(--bg);
+  border: 1px solid var(--border); overflow: hidden; margin-bottom: .8rem; }
+.fill-meter-bar { height: 100%; background: var(--accent); }
+.fill-meter-bar.sealed { background: repeating-linear-gradient(45deg, var(--accent) 0 6px,
+  transparent 6px 10px); }
+.notes { margin: 0; }
+.pick { border-color: var(--accent); }
+
+.switch { display: inline-flex; align-items: center; gap: .5rem; background: none; border: 0;
+  padding: .15rem 0; color: var(--text); font-weight: 600; cursor: pointer; }
+.switch-track { width: 2.4rem; height: 1.4rem; border-radius: 999px; background: var(--border);
+  position: relative; transition: background .15s; }
+.switch-thumb { position: absolute; top: .15rem; left: .15rem; width: 1.1rem; height: 1.1rem;
+  border-radius: 50%; background: var(--surface); transition: left .15s; }
+.switch[aria-checked="true"] .switch-track { background: var(--accent); }
+.switch[aria-checked="true"] .switch-thumb { left: 1.15rem; }
+.sipping-toggle { margin: 0; }
+.sipping-toggle.htmx-request { opacity: .6; }
+
+.tasting { margin-bottom: .75rem; }
+.tasting header { display: flex; flex-wrap: wrap; gap: .4rem; align-items: baseline; margin-bottom: .4rem; }
+.tasting .rating { margin-left: auto; font-weight: 700; font-size: 1.1rem; }

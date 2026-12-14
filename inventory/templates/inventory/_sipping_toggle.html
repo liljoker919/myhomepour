@@ -1,0 +1,11 @@
+{# Sets sipping_only explicitly (not a blind toggle). htmx swaps this form; without JS it posts and redirects back. #}
+<form class="sipping-toggle" method="post" action="{% url 'bottle_set_sipping' bottle.pk %}"
+      hx-post="{% url 'bottle_set_sipping' bottle.pk %}" hx-target="this" hx-swap="outerHTML">
+  {% csrf_token %}
+  {% if not bottle.sipping_only %}<input type="hidden" name="sipping_only" value="on">{% endif %}
+  <button type="submit" class="switch" role="switch" aria-checked="{{ bottle.sipping_only|yesno:'true,false' }}"
+          title="{% if bottle.sipping_only %}Too good to mix: tap to allow mixing{% else %}Tap to mark as too good to mix{% endif %}">
+    <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+    <span class="switch-label">{{ bottle.sipping_only|yesno:"On,Off" }}</span>
+  </button>
+</form>
