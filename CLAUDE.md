@@ -50,11 +50,14 @@ Tests need Postgres (they use the `db` service, or the Postgres service in CI).
 ## Roadmap (stay in scope)
 - **Phase 0 (done):** scaffold, models, admin as the interim UI, CSV import, seed
   recipes, CI.
-- **Later phases (don't build until asked):** inventory UI (HTMX), cocktail matcher
-  ("what can I make tonight?"), pour logging UI, wishlist, "do I own this?",
-  pick-my-pour, label scanning, valuation/insurance PDF, tasting sessions, infinity
-  bottles, share links, AI bartender, public multi-household signup, curated global
-  product catalog.
+- **Phases 1-3:** tracked as GitHub milestones and issues, not here:
+  https://github.com/liljoker919/myhomepour/milestones
+  - Phase 1: MVP inventory (gate: the app replaces the inventory sheet)
+  - Phase 2: At the bar (gate: used weekly to pick drinks)
+  - Phase 3: Collector extras (gate: decide personal vs public product)
+- Only work on issues in the current milestone, and only build what an issue's
+  acceptance criteria ask for. Read the issue (and any "Depends on"/"Blocked by"
+  notes) before starting.
 
-The model leaves room for these features (global products/recipes, Pour, category
-requirements on ingredients), but don't write code for them until the phase begins.
+The model leaves room for later features (global products/recipes, Pour, category
+requirements on ingredients), but don't write code for them until their issue is picked up.
