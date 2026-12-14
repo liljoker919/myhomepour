@@ -5,6 +5,7 @@ with its own proof, barrel, fill level and status. Everything a household owns
 hangs off Household; records carry `added_by`.
 """
 
+import uuid
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
@@ -66,6 +67,16 @@ class Location(models.Model):
 
     def __str__(self):
         return self.name
+
+
+def bottle_photo_path(instance, filename):
+    """bottles/<household>/<random>.jpg: no original file names (they can be personal),
+    and unguessable URLs. inventory.photos already gives each upload a random name."""
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else "jpg"
+    stem = filename.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    if len(stem) < 32:  # not one of ours (e.g. set in a shell): replace it
+        stem = uuid.uuid4().hex
+    return f"bottles/{instance.household_id}/{stem}.{ext}"
 
 
 class Product(TimeStampedModel):
@@ -171,7 +182,8 @@ class Bottle(TimeStampedModel):
     opened_on = models.DateField(null=True, blank=True)
     purchase_price = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
     purchased_on = models.DateField(null=True, blank=True)
-    photo = models.ImageField(upload_to="bottles/%Y/%m/", blank=True)
+    photo = models.ImageField(upload_to=bottle_photo_path, blank=True)
+    photo_thumb = models.ImageField(upload_to=bottle_photo_path, blank=True, editable=False)
     sipping_only = models.BooleanField(
         default=False, help_text="Too good to mix. Store picks default to on."
     )
@@ -231,6 +243,13 @@ class Bottle(TimeStampedModel):
     @property
     def fill_label(self) -> str:
         return fill_label(self.status, self.remaining_ml or 0, self.size_ml)
+
+    @property
+    def thumb_url(self) -> str:
+        """The list thumbnail, or the full photo for one saved before thumbnails existed."""
+        if self.photo_thumb:
+            return self.photo_thumb.url
+        return self.photo.url if self.photo else ""
 
     @property
     def fill_percent(self) -> int:

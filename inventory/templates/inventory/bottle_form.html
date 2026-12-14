@@ -9,7 +9,7 @@
   <h1>Add a bottle</h1>
 {% endif %}
 
-<form method="post" class="bottle-form" novalidate>
+<form method="post" class="bottle-form" enctype="multipart/form-data" novalidate>
   {% csrf_token %}
   {% if form.non_field_errors %}<ul class="errorlist">{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
 
@@ -49,6 +49,14 @@
       {% include "includes/field.html" with field=form.needs_review %}
       {% include "includes/field.html" with field=form.review_note %}
     {% endif %}
+  </fieldset>
+
+  <fieldset class="card photo-section">
+    <legend>Photo</legend>
+    {% if form.errors and request.FILES.photo and not form.photo.errors %}
+      <p class="quick-msg warning">Choose the photo again: browsers drop a picked file when the form has to be fixed.</p>
+    {% endif %}
+    {% include "includes/field.html" with field=form.photo %}
   </fieldset>
 
   <details class="card pick-section" {% if pick_form.is_pick.value or pick_form.errors %}open{% endif %}>

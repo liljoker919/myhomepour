@@ -162,6 +162,7 @@ class BottleFormViewMixin:
                 bottle.product = product
             if not self.editing:
                 fill_new_object(bottle, request)
+            form.apply_photo(bottle)  # after fill_new_object: the path uses the household
             notes = form.apply_fill_rules(bottle)
             bottle.save()
             self.save_pick(bottle, extra["pick_form"])
