@@ -63,6 +63,11 @@ jobs:
         with:
           # Runs on Chris's Claude subscription (claude setup-token), not API credit.
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # The App token is scoped to contents/pull requests/issues unless asked for more.
+          # workflows: write lets runs push changes under .github/workflows/ (as PRs Chris reviews).
+          additional_permissions: |
+            workflows: write
+            actions: read
 
       # Logs what the run would cost at API prices (Claude Code's estimate; runs
       # are billed to the subscription, not per token) on the open
