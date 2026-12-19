@@ -112,3 +112,40 @@ Tests need Postgres (they use the `db` service, or the Postgres service in CI).
 
 The model leaves room for later features (global products/recipes, Pour, category
 requirements on ingredients), but don't write code for them until their issue is picked up.
+
+## Weekly sprint workflow
+
+This repo runs as its own weekly team: one feature a week plus bug fixes. Sprints run
+Sunday to Saturday. Plan: [Weekly sprint operating plan](https://claude.ai/artifact/GjpS1pUptKwSeBeiXcQSRn).
+
+**Labels**
+- `sprint:current`: in this week's sprint. `sprint:next`: refined and Ready, starts next Sunday.
+- `sprint-goal`: the week's one feature. Bugs and chores in the sprint don't carry it.
+- `source:nightly`: opened by a failed nightly run. These come before feature work.
+- `blocked`: waiting on a decision or another issue. `flaky`: a quarantined test.
+- `risk:high`: Chris reviews the PR before merge.
+
+**How a run works** (a run starts when Chris comments `@claude` on an issue, or assigns it)
+1. Read this file and the whole issue first, including "Blocked by" and "Don't change".
+   If the issue lacks acceptance criteria, or a criterion needs a product decision,
+   comment the question, add `blocked`, and stop.
+2. Comment a short plan on the issue: approach, files, tests to add.
+3. Branch `<type>/<issue-number>-<short-slug>` from an up-to-date main.
+4. Write the tests for each acceptance criterion first, then the code. Stay in scope:
+   anything else you find becomes a new issue, not part of this PR.
+5. Run lint and the tests (see Commands). Open a PR with `Closes #<n>` and fill in the
+   PR template, mapping each criterion to its test. Don't merge it; Chris merges.
+6. Finish with a status comment on the issue, in exactly this shape. The daily standup
+   is built from these comments:
+
+   ```
+   **Status (YYYY-MM-DD)**
+   Done: what changed, with the PR link
+   Next: the next step for this issue, or "ready for review"
+   Blockers: none, or the question and who must answer it
+   ```
+
+**Nightly runs.** The test workflows also run on a schedule (07:17 UTC). The Nightly
+report workflow logs each result on the "Nightly status" issue and opens a
+`source:nightly` bug on failure. Never loosen an assertion or delete a test to turn a
+nightly green.
