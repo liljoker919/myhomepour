@@ -63,6 +63,9 @@ jobs:
         with:
           # Runs on Chris's Claude subscription (claude setup-token), not API credit.
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Read-only gh commands, so runs started from an issue can check workflow
+          # runs and PR checks (the built-in CI tools only load on PR-triggered runs).
+          claude_args: --allowedTools "Bash(gh run list:*),Bash(gh run view:*),Bash(gh pr checks:*),Bash(gh pr view:*),Bash(gh issue view:*)"
 
       # Logs what the run would cost at API prices (Claude Code's estimate; runs
       # are billed to the subscription, not per token) on the open
