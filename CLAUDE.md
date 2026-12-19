@@ -115,20 +115,24 @@ requirements on ingredients), but don't write code for them until their issue is
 
 ## Weekly sprint workflow
 
-This repo runs as its own weekly team: one feature a week plus bug fixes. Sprints run
+This repo runs as its own weekly team: every sprint delivers one feature here, plus bug fixes. Sprints run
 Sunday to Saturday. Plan: [Weekly sprint operating plan](https://claude.ai/artifact/GjpS1pUptKwSeBeiXcQSRn).
 
 **Labels**
-- `sprint:current`: in this week's sprint. `sprint:next`: refined and Ready, starts next Sunday.
+- `sprint:current`: in this week's sprint. `sprint:next`: refined and Ready for a coming sprint
+  (refine as far ahead as you like). Tickets can still join a sprint mid-week, Ready or not:
+  new features, bugs or chores. If one arrives without "Done when", write the acceptance
+  criteria as your first step and ask if any are unclear.
 - `sprint-goal`: the week's one feature. Bugs and chores in the sprint don't carry it.
 - `source:nightly`: opened by a failed nightly run. These come before feature work.
-- `blocked`: waiting on a decision or another issue. `flaky`: a quarantined test.
+- `blocked`: waiting on another issue. `flaky`: a quarantined test.
+- `needs-chris`: you have a question only Chris can answer. Adding it alerts him.
 - `risk:high`: Chris reviews the PR before merge.
 
 **How a run works** (a run starts when Chris comments `@claude` on an issue, or assigns it)
 1. Read this file and the whole issue first, including "Blocked by" and "Don't change".
-   If the issue lacks acceptance criteria, or a criterion needs a product decision,
-   comment the question, add `blocked`, and stop.
+   If a criterion needs a product decision, or anything in "When to stop and ask" below
+   applies, ask (see below) and stop.
 2. Comment a short plan on the issue: approach, files, tests to add.
 3. Branch `<type>/<issue-number>-<short-slug>` from an up-to-date main.
 4. Write the tests for each acceptance criterion first, then the code. Stay in scope:
@@ -144,6 +148,15 @@ Sunday to Saturday. Plan: [Weekly sprint operating plan](https://claude.ai/artif
    Next: the next step for this issue, or "ready for review"
    Blockers: none, or the question and who must answer it
    ```
+
+**When to stop and ask.** User-visible behavior the issue doesn't cover, weakening a
+security, audit or privacy protection, a paid service, a dependency with a non-permissive
+license, a migration that can't be rolled back, or acceptance criteria that conflict.
+To ask: post one comment that starts `Question for @liljoker919:` with the question and
+the options you see (with your recommendation), add the `needs-chris` label (the Needs
+Chris alert workflow notifies him), end with the status comment (`Blockers:` = the
+question), and stop. Don't guess on these. Chris answers on the thread and comments
+`@claude` to resume.
 
 **Nightly runs.** The test workflows also run on a schedule (07:17 UTC). The Nightly
 report workflow logs each result on the "Nightly status" issue and opens a
