@@ -1,0 +1,27 @@
+name: Needs Chris alert
+
+# When an issue or PR gets the needs-chris label (Claude Code has a question it
+# can't answer itself), post a comment that @-mentions Chris so GitHub sends him
+# a notification (email and GitHub mobile push, per his notification settings).
+on:
+  issues:
+    types: [labeled]
+  pull_request_target:
+    types: [labeled]
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  alert:
+    if: github.event.label.name == 'needs-chris'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+    steps:
+      - name: Mention Chris
+        run: |
+          gh issue comment "$NUMBER" -R "$REPO" --body "@liljoker919 Claude Code has a question here and has stopped until you answer. Read the latest comment, reply on this thread, then remove the \`needs-chris\` label and comment @claude to resume."

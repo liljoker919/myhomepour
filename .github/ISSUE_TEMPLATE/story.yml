@@ -1,0 +1,67 @@
+name: Feature or change
+description: A ticket Claude Code can pick up. Write it the week before its sprint.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is wrong or missing, in one or two sentences. For a feature, the user-visible outcome.
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where it shows up
+      description: URLs, screens and the files to check, including shared partials and includes.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: Numbered, observable acceptance criteria (Given / When / Then is fine). Each one gets a test.
+      placeholder: |
+        1. Given …, when …, then …
+        2. …
+    validations:
+      required: true
+  - type: textarea
+    id: dont
+    attributes:
+      label: Don't change
+      description: Boundaries. Data values, models, pipelines or templates this ticket must not touch.
+    validations:
+      required: true
+  - type: textarea
+    id: tests
+    attributes:
+      label: Test plan
+      description: Unit tests to add, the one happy-path E2E test, and any permission or role tests.
+    validations:
+      required: true
+  - type: input
+    id: blocked
+    attributes:
+      label: Blocked by
+      placeholder: "#123, or none"
+  - type: dropdown
+    id: size
+    attributes:
+      label: Size
+      description: S fits one Claude run. L must be split before it is Ready.
+      options: [S, M, L]
+    validations:
+      required: true
+  - type: dropdown
+    id: risk
+    attributes:
+      label: Risk
+      description: High risk (auth, money, data loss, migrations that can't roll back) means Chris reviews the PR. Add the risk:high label.
+      options: [Low, Medium, High]
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes for Claude
+      description: Decisions already made, files to start from, open questions for Chris.
