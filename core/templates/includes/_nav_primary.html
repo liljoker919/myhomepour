@@ -1,0 +1,12 @@
+{% comment %} The app's primary links (#15).
+
+Rendered once and repositioned by CSS: inline in the header on a desktop, a fixed
+bottom bar on a phone. Not rendered twice, because #nav-review is swapped
+out-of-band after "Mark reviewed" and a second copy would make that ambiguous.
+{% endcomment %}
+<div class="nav-primary">
+  <a href="{% url 'bottle_list' %}">Bottles</a>
+  <a href="{% url 'pantry_list' %}">Pantry</a>
+  <a href="{% url 'location_list' %}">Locations</a>
+  {% include "inventory/_nav_review.html" %}
+</div>

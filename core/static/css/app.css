@@ -15,6 +15,8 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.5; }
 a { color: var(--accent); }
+img { max-width: 100%; }
+h1 { overflow-wrap: anywhere; }
 
 .site-header { background: var(--surface); border-bottom: 1px solid var(--border); }
 .site-header .bar { max-width: 960px; margin: 0 auto; padding: .6rem var(--gap);
@@ -23,6 +25,12 @@ a { color: var(--accent); }
 .nav { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: center; margin-left: auto; }
 .nav a { text-decoration: none; }
 .nav .who { color: var(--muted); font-size: .9rem; }
+/* The primary links and the account links are two groups inside .nav. Their gap
+   matches .nav's, so the desktop bar reads as the single row it was before the
+   phone layout split them (#15). */
+.nav-primary, .nav-account { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: center; }
+.nav-primary > span:empty { display: none; }  /* the review badge, with nothing flagged */
+.account-menu { display: none; }  /* phones only: see the phone layout at the end */
 
 main { max-width: 960px; margin: 0 auto; padding: var(--gap); }
 .narrow { max-width: 420px; margin: 2rem auto; }
@@ -98,7 +106,6 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); fon
 @media (max-width: 480px) {
   main { padding: .75rem; }
   .bottle-meta { gap: .1rem .7rem; font-size: .85rem; }
-  .nav .who { display: none; }
 }
 
 /* ---- bottle detail */
@@ -268,3 +275,69 @@ button.secondary, .button.secondary { background: var(--surface); color: var(--a
   background: var(--surface); font-size: .9rem; }
 .review-actions { display: flex; gap: .5rem; align-items: center; }
 .review-actions form { margin: 0; }
+
+/* ---- Phone layout (#15)
+   Below 640px the top bar can no longer hold seven links on one line, so the
+   primary links move to a bottom bar and the account links move into a <details>
+   menu. No JavaScript: the bar is the same DOM node the desktop header renders,
+   repositioned, and the menu is a plain <details>. Everything here also keeps the
+   page from scrolling sideways at 380px and tap targets at 44px or more. */
+@media (max-width: 640px) {
+  :root { --bottom-bar: 3.5rem; }
+
+  /* Bottom bar: Bottles / Pantry / Locations (and Review while something is flagged) */
+  .nav-primary {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+    flex-wrap: nowrap; justify-content: space-around; gap: 0;
+    background: var(--surface); border-top: 1px solid var(--border);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .nav-primary > a, .nav-primary > span { flex: 1 1 0; min-width: 0; }
+  .nav-primary > span { display: flex; }
+  .nav-primary a { display: flex; align-items: center; justify-content: center; gap: .3rem;
+    flex: 1; min-height: var(--bottom-bar); padding: .4rem .2rem; font-weight: 600;
+    font-size: .95rem; text-align: center; }
+  /* Room for the bar under the page, and above anything else stuck to the bottom. */
+  main { padding-bottom: calc(var(--bottom-bar) + env(safe-area-inset-bottom) + 1rem); }
+  .move-bar { bottom: calc(var(--bottom-bar) + env(safe-area-inset-bottom)); }
+
+  /* Account menu: Admin, who you are, Password, Log out */
+  .nav-account { display: none; }
+  .account-menu { display: block; position: relative; margin-left: auto; }
+  .account-menu > summary { display: flex; align-items: center; min-height: 44px;
+    padding: 0 .25rem; color: var(--accent); font-weight: 600; cursor: pointer;
+    list-style: none; }
+  .account-menu > summary::-webkit-details-marker { display: none; }
+  .account-menu > summary::after { content: "▾"; margin-left: .3rem; }
+  .account-panel { position: absolute; right: 0; top: 100%; z-index: 30;
+    display: flex; flex-direction: column; align-items: flex-start; gap: .1rem;
+    min-width: 12rem; max-width: calc(100vw - 1.5rem); padding: .3rem .9rem;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); box-shadow: 0 6px 20px rgb(0 0 0 / .18); }
+  .account-panel > * { display: flex; align-items: center; min-height: 44px; }
+  .account-panel .who { overflow-wrap: anywhere; }
+
+  /* One column: auto-fit still fits two 150px columns in a 348px content box. */
+  .form-grid, .filter-grid, .detail-grid { grid-template-columns: 1fr; }
+  .facts { grid-template-columns: minmax(0, max-content) 1fr; }
+
+  /* Tap targets */
+  button, .button { min-height: 44px; }
+  .field input:not([type=checkbox]), .field select, .field textarea, .search-row input,
+  .filter-grid select, .product-picker input[type=search], .product-picker select,
+  .picker-option { min-height: 44px; }
+  .back a, .page-head a, .section-head a, .filter-actions a, .tasting-actions a,
+  .location-actions a, .review-actions a, .switch {
+    display: inline-flex; align-items: center; min-height: 44px; }
+  .field-check label, .filter-grid .check { min-height: 44px; }
+  .field-check input, .filter-grid .check input { width: 1.35rem; height: 1.35rem; }
+  .move-row input { width: 1.5rem; height: 1.5rem; }
+
+  /* Nothing sticks out sideways at 380px. */
+  h1 { font-size: 1.6rem; }
+  .page-head, .detail-head, .section-head, .location-row, .pantry-row, .review-row {
+    flex-wrap: wrap; }
+  .page-head h1, .detail-head h1 { min-width: 0; }
+  .detail-head > div { min-width: 0; }
+  .location-name, .pantry-name, .bottle-name, .review-name { overflow-wrap: anywhere; }
+}
