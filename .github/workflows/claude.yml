@@ -23,6 +23,7 @@ permissions:
   pull-requests: write
   issues: write
   id-token: write # OIDC -> Claude GitHub App token
+  actions: read # lets Claude read CI results on its PRs
 
 jobs:
   claude:
@@ -47,6 +48,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
+      # The action works on a checkout of the repo; without this step it fails
+      # with "not a git repository" before Claude starts.
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
       - name: Run Claude Code Action
         id: claude
         # Pinned to a release so an upstream change can't silently alter what
