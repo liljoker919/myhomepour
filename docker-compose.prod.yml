@@ -1,0 +1,41 @@
+# Production: DEEPSPACE9, reachable only over Tailscale (see docs/runbooks/production.md).
+# `web` is bound to 127.0.0.1 only; `tailscale serve` is the only thing that reaches it
+# from outside the host. Secrets live in .env.prod (gitignored, not this file).
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-myhomepour}
+      POSTGRES_USER: ${POSTGRES_USER:-myhomepour}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  web:
+    image: ghcr.io/liljoker919/myhomepour:${IMAGE_TAG:-latest}
+    env_file:
+      - path: .env.prod
+        required: true
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.prod
+      MEDIA_ROOT: /data/media
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - media:/data/media
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+    name: myhomepour_pgdata
+  media:
+    name: myhomepour_media
