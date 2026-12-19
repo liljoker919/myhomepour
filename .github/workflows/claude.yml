@@ -3,7 +3,11 @@ name: Claude
 # Starts a Claude Code run when an issue or PR comment mentions @claude, when a
 # new issue's body mentions @claude, or when an issue is assigned. Only the repo
 # owner, members and collaborators can trigger it.
-# Needs the ANTHROPIC_API_KEY repository secret.
+#
+# Needs: the ANTHROPIC_API_KEY repository secret (use one API key per repo, so
+# the Claude Console shows cost per repo), and the Claude GitHub App installed on
+# this repo (https://github.com/apps/claude). The action trades the OIDC token
+# for the App's token, so PRs it opens trigger CI like any other PR.
 on:
   issue_comment:
     types: [created]
@@ -18,6 +22,7 @@ permissions:
   contents: write
   pull-requests: write
   issues: write
+  id-token: write # OIDC -> Claude GitHub App token
 
 jobs:
   claude:
@@ -43,8 +48,43 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Run Claude Code Action
-        # Pinned to a release (same pin as sports_analytics) so an upstream change
-        # can't silently alter what runs with write access.
+        id: claude
+        # Pinned to a release so an upstream change can't silently alter what
+        # runs with write access.
         uses: anthropics/claude-code-action@672170b4a9bde1482339aeba9637452ef5490ca6 # v1.0.183
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+
+      # Logs what the run cost (as Claude Code reports it) on the open
+      # "Claude run costs" issue, one comment per run. The morning standup
+      # adds these up per repo and per sprint. Billing truth is the Claude
+      # Console usage page; this is the per-run, per-issue view.
+      - name: Log run cost
+        if: always() && steps.claude.outputs.execution_file != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EXEC_FILE: ${{ steps.claude.outputs.execution_file }}
+          NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -f "$EXEC_FILE" ] || { echo "No execution file"; exit 0; }
+          result=$(jq -c '[.[] | select(.type == "result")] | last // {}' "$EXEC_FILE")
+          cost=$(echo "$result" | jq -r '.total_cost_usd // empty')
+          [ -n "$cost" ] || { echo "No cost in execution file"; exit 0; }
+          turns=$(echo "$result" | jq -r '.num_turns // "?"')
+          mins=$(echo "$result" | jq -r '((.duration_ms // 0) / 60000 | floor)')
+          outcome=$(echo "$result" | jq -r 'if .is_error then "error" else (.subtype // "done") end')
+          model=$(jq -r '[.[] | select(.type == "system" and .subtype == "init")] | first | .model // "unknown"' "$EXEC_FILE")
+          line=$(printf '$%.2f · #%s · %s turns · %s min · %s · %s · %s · %s' \
+            "$cost" "$NUMBER" "$turns" "$mins" "$model" "$outcome" "$(date -u +%Y-%m-%d)" "$RUN_URL")
+          echo "$line"
+          { echo "### Claude run cost"; echo; echo "$line"; } >> "$GITHUB_STEP_SUMMARY"
+          gh label create claude-costs -R "$REPO" --color C5DEF5 --description "Ledger of Claude Code run costs" 2>/dev/null || true
+          ledger=$(gh issue list -R "$REPO" --label claude-costs --state open --json number -q '.[0].number')
+          if [ -z "$ledger" ]; then
+            url=$(gh issue create -R "$REPO" --title "Claude run costs" --label claude-costs \
+              --body "One comment per Claude Code run: cost (USD, as reported by Claude Code), issue or PR, turns, minutes, model, outcome, date, run link. The morning standup totals these per sprint. Keep this issue open.")
+            ledger="${url##*/}"
+          fi
+          gh issue comment "$ledger" -R "$REPO" --body "$line"
