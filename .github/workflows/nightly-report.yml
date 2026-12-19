@@ -1,0 +1,63 @@
+name: Nightly report
+
+# Reports every scheduled (nightly) run of the test workflows below:
+# - one comment per run on the open "Nightly status" issue (label nightly-status),
+#   which the morning standup reads;
+# - on failure, opens a bug labeled source:nightly, or comments on the open one.
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  report:
+    if: github.event.workflow_run.event == 'schedule' && github.event.workflow_run.conclusion != 'skipped'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      WF: ${{ github.event.workflow_run.name }}
+      RESULT: ${{ github.event.workflow_run.conclusion }}
+      RUN_URL: ${{ github.event.workflow_run.html_url }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Make sure the labels exist
+        run: |
+          gh label create nightly-status -R "$REPO" --color BFD4F2 --description "Tracking issue for nightly runs" 2>/dev/null || true
+          gh label create bug -R "$REPO" --color D73A4A --description "Something is broken" 2>/dev/null || true
+          gh label create source:nightly -R "$REPO" --color D93F0B --description "Bug found by a nightly run" 2>/dev/null || true
+
+      - name: Log the result on the Nightly status issue
+        run: |
+          status=$(gh issue list -R "$REPO" --label nightly-status --state open --json number -q '.[0].number')
+          if [ -z "$status" ]; then
+            url=$(gh issue create -R "$REPO" --title "Nightly status" --label nightly-status \
+              --body "One comment per scheduled run of each test workflow. The morning standup reads this issue. Keep it open.")
+            status="${url##*/}"
+          fi
+          if [ "$RESULT" = "success" ]; then mark="PASS"; else mark="FAIL ($RESULT)"; fi
+          gh issue comment "$status" -R "$REPO" --body "$mark · $WF · ${SHA:0:7} · $(date -u +%Y-%m-%d) · $RUN_URL"
+
+      - name: Open or update a bug on failure
+        if: github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'timed_out'
+        run: |
+          title="Nightly failure: $WF"
+          existing=$(gh issue list -R "$REPO" --label source:nightly --state open --json number,title \
+            -q ".[] | select(.title == \"$title\") | .number" | head -1)
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" -R "$REPO" --body "Failed again on ${SHA:0:7}: $RUN_URL"
+          else
+            cat > body.md <<BODY
+          **Problem.** The scheduled run of **$WF** failed on main at ${SHA:0:7}.
+          **Where it shows up.** $RUN_URL
+          **Done when.** The failing job is green on a nightly run, and the fix adds or updates a regression test. If the test is flaky rather than the code, label this \`flaky\`, quarantine the test with a skip that links this issue, and keep the issue open.
+          **Don't change.** Don't loosen assertions or delete tests to make the run pass.
+
+          Opened automatically by the Nightly report workflow. A red nightly comes before feature work.
+          BODY
+            gh issue create -R "$REPO" --title "$title" --label bug --label source:nightly --body-file body.md
+          fi

@@ -1,0 +1,43 @@
+name: Bug
+description: Something broken. Nightly failures open these automatically.
+labels: [bug]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is wrong, in one or two sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. …
+        2. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Failing test, log or run link, screenshot. First bad commit if known.
+  - type: textarea
+    id: dont
+    attributes:
+      label: Don't change
+      description: Boundaries for the fix (data values, unrelated templates, tests that must not be loosened).
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      options: [P1 - broken on main or in production, P2 - wrong but has a workaround, P3 - cosmetic]
+    validations:
+      required: true
