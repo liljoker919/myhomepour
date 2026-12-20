@@ -20,6 +20,7 @@ from core.models import TimeStampedModel
 from core.text import normalize_name
 
 from .fill import fill_label
+from .storage import HouseholdPhotoStorage
 
 ML_PER_OZ = Decimal("29.5735")
 PROOF_FIELD = {"max_digits": 5, "decimal_places": 2, "null": True, "blank": True}
@@ -188,8 +189,12 @@ class Bottle(TimeStampedModel):
     opened_on = models.DateField(null=True, blank=True)
     purchase_price = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
     purchased_on = models.DateField(null=True, blank=True)
-    photo = models.ImageField(upload_to=bottle_photo_path, blank=True)
-    photo_thumb = models.ImageField(upload_to=bottle_photo_path, blank=True, editable=False)
+    photo = models.ImageField(
+        upload_to=bottle_photo_path, storage=HouseholdPhotoStorage(), blank=True
+    )
+    photo_thumb = models.ImageField(
+        upload_to=bottle_photo_path, storage=HouseholdPhotoStorage(), blank=True, editable=False
+    )
     sipping_only = models.BooleanField(
         default=False, help_text="Too good to mix. Store picks default to on."
     )

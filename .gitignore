@@ -223,3 +223,4 @@ data/*.csv
 !data/sample_inventory.csv
 media/
 staticfiles/
+.env.prod
