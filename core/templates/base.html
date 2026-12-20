@@ -2,8 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{% block title %}myhomepour{% endblock %}</title>
+  <meta name="theme-color" content="#8a4b1f">
+  <link rel="manifest" href="{% url 'manifest' %}">
+  <link rel="icon" href="{% static 'icons/icon.svg' %}" type="image/svg+xml">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="myhomepour">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
   {% block head %}{% endblock %}
@@ -14,16 +21,14 @@
       <a class="brand" href="{% url 'home' %}">myhomepour</a>
       {% if user.is_authenticated %}
         <nav class="nav" aria-label="Main">
-          <a href="{% url 'bottle_list' %}">Bottles</a>
-          <a href="{% url 'pantry_list' %}">Pantry</a>
-          <a href="{% url 'location_list' %}">Locations</a>
-          {% include "inventory/_nav_review.html" %}
-          {% if user.is_staff %}<a href="{% url 'admin:index' %}">Admin</a>{% endif %}
-          <span class="who">{{ user.get_username }}{% if request.household %} · {{ request.household.name }}{% endif %}</span>
-          <a href="{% url 'password_change' %}">Password</a>
-          <form class="inline-form" method="post" action="{% url 'logout' %}">
-            {% csrf_token %}<button type="submit" class="link">Log out</button>
-          </form>
+          {% include "includes/_nav_primary.html" %}
+          {% comment %}Two copies of the account links: the inline one for desktop, the menu
+             for phones. The media query hides whichever does not belong.{% endcomment %}
+          <div class="nav-account">{% include "includes/_nav_account.html" %}</div>
+          <details class="account-menu">
+            <summary aria-label="Account menu">Account</summary>
+            <div class="account-panel">{% include "includes/_nav_account.html" %}</div>
+          </details>
         </nav>
       {% endif %}
     </div>
