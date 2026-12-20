@@ -4,9 +4,9 @@ name: Claude
 # new issue's body mentions @claude, or when an issue is assigned. Only the repo
 # owner, members and collaborators can trigger it.
 #
-# Needs: the ANTHROPIC_API_KEY repository secret (use one API key per repo, so
-# the Claude Console shows cost per repo), and the Claude GitHub App installed on
-# this repo (https://github.com/apps/claude). The action trades the OIDC token
+# Needs: the CLAUDE_CODE_OAUTH_TOKEN repository secret (from `claude setup-token`;
+# runs count against Chris's Claude subscription limits, not API credit), and the
+# Claude GitHub App installed on this repo (https://github.com/apps/claude). The action trades the OIDC token
 # for the App's token, so PRs it opens trigger CI like any other PR.
 on:
   issue_comment:
@@ -61,12 +61,22 @@ jobs:
         # runs with write access.
         uses: anthropics/claude-code-action@672170b4a9bde1482339aeba9637452ef5490ca6 # v1.0.183
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Runs on Chris's Claude subscription (claude setup-token), not API credit.
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Read-only gh commands, so runs started from an issue can check workflow
+          # runs and PR checks (the built-in CI tools only load on PR-triggered runs).
+          claude_args: --allowedTools "Bash(gh run list:*),Bash(gh run view:*),Bash(gh pr checks:*),Bash(gh pr view:*),Bash(gh issue view:*)"
+          # The App token is scoped to contents/pull requests/issues unless asked for more.
+          # workflows: write lets runs push changes under .github/workflows/ (as PRs Chris reviews).
+          additional_permissions: |
+            workflows: write
+            actions: read
 
-      # Logs what the run cost (as Claude Code reports it) on the open
+      # Logs what the run would cost at API prices (Claude Code's estimate; runs
+      # are billed to the subscription, not per token) on the open
       # "Claude run costs" issue, one comment per run. The morning standup
-      # adds these up per repo and per sprint. Billing truth is the Claude
-      # Console usage page; this is the per-run, per-issue view.
+      # adds these up per repo and per sprint. Use it to compare tickets
+      # and repos, not as an invoice.
       - name: Log run cost
         if: always() && steps.claude.outputs.execution_file != ''
         env:
@@ -92,7 +102,7 @@ jobs:
           ledger=$(gh issue list -R "$REPO" --label claude-costs --state open --json number -q '.[0].number')
           if [ -z "$ledger" ]; then
             url=$(gh issue create -R "$REPO" --title "Claude run costs" --label claude-costs \
-              --body "One comment per Claude Code run: cost (USD, as reported by Claude Code), issue or PR, turns, minutes, model, outcome, date, run link. The morning standup totals these per sprint. Keep this issue open.")
+              --body "One comment per Claude Code run: API-equivalent cost (USD, Claude Code's estimate; runs bill to the Claude subscription), issue or PR, turns, minutes, model, outcome, date, run link. The morning standup totals these per sprint. Keep this issue open.")
             ledger="${url##*/}"
           fi
           gh issue comment "$ledger" -R "$REPO" --body "$line"

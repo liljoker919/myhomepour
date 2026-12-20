@@ -75,6 +75,17 @@ tastings: bottles come back as the importer reads their notes.
 Every run ends with a summary: counts, rows needing review, detected and possible
 picks, and warnings.
 
+## Hosting
+
+**Decision (Dec 2026, #14): self-host on DEEPSPACE9, private on the tailnet.** For
+personal use, myhomepour runs on Chris's home server (DEEPSPACE9, Docker Desktop on
+Windows), reachable only over Tailscale, with HTTPS from `tailscale serve`. Nothing is
+exposed to the public internet -- no port forwarding, no Tailscale Funnel. Going public
+is a separate future decision. GitHub Actions builds and publishes the image to GHCR
+on every push to `main`; DEEPSPACE9 pulls and restarts on a timer (no self-hosted
+runner, since this repo is public). See `docs/runbooks/production.md` for setup,
+updates and backups, and `deploy/restore.md` for the restore procedure.
+
 ## Development
 
 ```sh

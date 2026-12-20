@@ -1,8 +1,11 @@
+import re
+
 from django.contrib import messages
+from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import Count, Prefetch, Q
 from django.db.models.functions import Lower
-from django.http import HttpResponse, HttpResponseBadRequest
+from django.http import FileResponse, Http404, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.defaultfilters import pluralize
 from django.urls import reverse
@@ -48,6 +51,21 @@ def is_htmx_partial(request) -> bool:
         request.headers.get("HX-Request") == "true"
         and request.headers.get("HX-History-Restore-Request") != "true"
     )
+
+
+_PHOTO_PATH = re.compile(r"bottles/(?P<household_id>\d+)/[^/]+")
+
+
+def bottle_photo(request, path):
+    """Serve a bottle photo (HouseholdPhotoStorage.url()). Login is required by the
+    default middleware; this also checks the uploading household is one of the
+    signed-in user's, so a bottle photo is never reachable across households."""
+    match = _PHOTO_PATH.fullmatch(path)
+    if not match or not request.user.households.filter(pk=match["household_id"]).exists():
+        raise Http404
+    if not default_storage.exists(path):
+        raise Http404
+    return FileResponse(default_storage.open(path))
 
 
 class BottleListView(HouseholdQuerysetMixin, ListView):

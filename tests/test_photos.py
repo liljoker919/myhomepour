@@ -252,6 +252,36 @@ def test_cannot_add_photo_to_other_households_bottle(c, user, make_bottle, other
     assert not theirs.photo
 
 
+# --------------------------------------------------------------------- photo serving (#14)
+
+
+def test_photo_served_to_household_member(c, bottle):
+    edit(c, bottle, photo=upload(image_bytes()))
+    bottle.refresh_from_db()
+    resp = c.get(bottle.photo.url)
+    assert resp.status_code == 200
+    assert resp["Content-Type"] == "image/jpeg"
+
+
+def test_photo_404_for_other_household(c, make_bottle, other_household):
+    theirs = make_bottle("Theirs", hh=other_household)
+    theirs.photo = upload(image_bytes())
+    theirs.save()
+    assert c.get(theirs.photo.url).status_code == 404
+
+
+def test_photo_requires_login(client, bottle):
+    bottle.photo = upload(image_bytes())
+    bottle.save()
+    resp = client.get(bottle.photo.url)
+    assert resp.status_code == 302 and "/accounts/login/" in resp.url
+
+
+def test_photo_404_for_missing_file(c, bottle):
+    missing_url = reverse("bottle_photo", kwargs={"path": f"bottles/{bottle.household_id}/x.jpg"})
+    assert c.get(missing_url).status_code == 404
+
+
 # --------------------------------------------------------------------- admin
 
 
