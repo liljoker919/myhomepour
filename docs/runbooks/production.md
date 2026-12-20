@@ -1,7 +1,7 @@
 # Production runbook: DEEPSPACE9
 
 myhomepour runs on Chris's home server, DEEPSPACE9 (Windows, Docker Desktop), reachable
-only over Tailscale at `https://deepspace9.<tailnet>.ts.net`. Nothing is exposed to the
+only over Tailscale at `https://deepspace9.tailc202e1.ts.net`. Nothing is exposed to the
 public internet: no port forwarding, no Tailscale Funnel. See #14 for the decision.
 
 ## First-time setup
@@ -31,7 +31,7 @@ public internet: no port forwarding, no Tailscale Funnel. See #14 for the decisi
    ```powershell
    tailscale serve --bg 8000
    ```
-   Open `https://deepspace9.<tailnet>.ts.net` on your phone (over Tailscale) and add
+   Open `https://deepspace9.tailc202e1.ts.net` on your phone (over Tailscale) and add
    it to the home screen (finishes #15).
 7. **Register the scheduled tasks** (PowerShell, run once as the same user Docker
    Desktop runs as):

@@ -1,8 +1,3 @@
-# NOT a live workflow. Claude Code's GitHub permissions don't allow writing to
-# .github/workflows/, so this file needs a human to move it there:
-#
-#   mv deploy/github-workflow-publish.yml .github/workflows/publish.yml
-#
 # Builds the production image and pushes it to GHCR on every push to main. No
 # self-hosted runner: this repo is public, so a fork PR must never be able to run
 # code with access to the home network. The published image carries no secrets;
