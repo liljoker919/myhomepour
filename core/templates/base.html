@@ -22,8 +22,8 @@
       {% if user.is_authenticated %}
         <nav class="nav" aria-label="Main">
           {% include "includes/_nav_primary.html" %}
-          {# Two copies of the account links: the inline one for desktop, the menu
-             for phones. The media query hides whichever does not belong. #}
+          {% comment %}Two copies of the account links: the inline one for desktop, the menu
+             for phones. The media query hides whichever does not belong.{% endcomment %}
           <div class="nav-account">{% include "includes/_nav_account.html" %}</div>
           <details class="account-menu">
             <summary aria-label="Account menu">Account</summary>
