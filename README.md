@@ -95,7 +95,9 @@ docker compose exec web ruff format .           # format
 docker compose exec web python manage.py makemigrations
 ```
 
-CI (GitHub Actions) runs ruff and pytest against Postgres 16 on every PR.
+CI (GitHub Actions) runs ruff, a security scan and a migrations check on every PR
+(the required `ci-ok` check); the full test suite with coverage runs on push to `main`
+and nightly against Postgres 16.
 
 ## Project layout
 
@@ -126,3 +128,7 @@ data/          sample_inventory.csv (fake, used by tests); real CSVs are gitigno
   style, bottled-in-bond or barrel proof), a Product, or a PantryItem. A database
   constraint enforces this.
 - **Tasting** ratings use a 0–100 scale.
+
+## License
+
+AGPL-3.0 (decision, owner, 2026-12-20, #53). See `LICENSE`.

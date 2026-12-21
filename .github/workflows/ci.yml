@@ -1,5 +1,11 @@
 name: CI
 
+# Testing plan (owner decision, 2026-12-19, #53): fast PR checks, full nightly.
+# - pull_request (required check: ci-ok): lint, security scan, makemigrations --check.
+#   These must stay fast (about 1-2 min) since they gate every PR.
+# - push to main: lint, security scan, makemigrations --check, plus the test suite.
+# - schedule (nightly, reported by nightly-report.yml) and workflow_dispatch: everything,
+#   including coverage.
 on:
   schedule:
     - cron: "17 7 * * *"  # nightly: 2:17 a.m. Eastern (3:17 during daylight time); reported by nightly-report.yml
@@ -25,7 +31,45 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
 
+  migrations-check:
+    runs-on: ubuntu-latest
+    env:
+      # makemigrations never opens a connection, so this doesn't need a running
+      # Postgres service -- it just has to satisfy env.db() at settings import time.
+      DATABASE_URL: postgres://myhomepour:myhomepour@localhost:5432/myhomepour
+      DJANGO_SETTINGS_MODULE: config.settings.test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: python manage.py makemigrations --check --dry-run
+
+  security:
+    runs-on: ubuntu-latest
+    # Report-only rollout (owner decision, #53 item 2, same as family-app #349):
+    # findings are visible in the job log but don't block ci-ok until 2027-01-04,
+    # two weeks after this lands. Flip this to false then.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: >-
+          bandit -r accounts config core inventory recipes manage.py
+          --exclude '*/migrations/*'
+      - run: pip-audit -r requirements.txt
+
   test:
+    # Coverage minimum moves to the nightly job, not the PR check (owner decision, #53).
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -49,5 +93,20 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
-      - run: python manage.py makemigrations --check --dry-run
-      - run: pytest
+      # TODO(#53): add --cov-fail-under=<N> once a run has reported the current
+      # number -- never set it higher than what's actually measured.
+      - run: >-
+          pytest --cov=accounts --cov=config --cov=core --cov=inventory --cov=recipes
+          --cov-report=term-missing
+
+  ci-ok:
+    if: always()
+    needs: [lint, migrations-check, security, test]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          if [[ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" == "true" ]]; then
+            echo "A required job failed or was cancelled:"
+            echo '${{ toJSON(needs) }}'
+            exit 1
+          fi

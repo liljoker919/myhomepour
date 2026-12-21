@@ -1,7 +1,10 @@
 -r requirements.txt
 pytest==9.2.0
 pytest-django==4.14.0
+pytest-cov==5.0.0
 ruff==0.17.7
+bandit==1.7.10
+pip-audit==2.7.3
 # transitive
 iniconfig==2.3.1
 packaging==26.4
