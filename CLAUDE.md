@@ -3,6 +3,19 @@
 myhomepour is a home-first beverage journal (Oak City Software Solutions). It is
 single-household today and multi-user by design; it will become a public product later.
 
+## Sources of truth
+| Topic | Where |
+|---|---|
+| Roadmap, milestones, issues | [GitHub milestones](https://github.com/liljoker919/myhomepour/milestones) |
+| Weekly sprint plan | [Weekly sprint operating plan](https://claude.ai/artifact/GjpS1pUptKwSeBeiXcQSRn) |
+| Settled decisions | Decisions, below |
+| Local dev | `docs/runbooks/local-dev.md` |
+| Production (DEEPSPACE9) | `docs/runbooks/production.md` |
+| Restore procedure | `deploy/restore.md` |
+| Verifying a change end to end | `.claude/skills/verify/SKILL.md` |
+| Nightly CI results | "Nightly status" issue (label `nightly-status`) |
+| Claude Code run log | "Claude run costs" issue (label `claude-costs`) |
+
 ## Stack
 - Python 3.12, Django 5.2 LTS, PostgreSQL 16, Docker Compose (`web`, `db`)
 - Settings: `config/settings/{base,dev,test,prod}.py`, configured through environment
@@ -112,6 +125,23 @@ Tests need Postgres (they use the `db` service, or the Postgres service in CI).
 
 The model leaves room for later features (global products/recipes, Pour, category
 requirements on ingredients), but don't write code for them until their issue is picked up.
+
+## Decisions
+
+Settled owner decisions, newest first: `one line -- owner, YYYY-MM-DD, #issue`.
+
+- License myhomepour under AGPL-3.0, matching openrtsm -- owner, 2026-12-20, #53
+- Testing plan: fast PR checks (lint, security scan, `makemigrations --check`), full
+  nightly (tests, coverage, E2E) -- owner, 2026-12-19, #53
+- Self-host on DEEPSPACE9 over Tailscale, private on the tailnet; going public is a
+  separate future decision -- owner, 2026-12-20, #14
+- Never delete bottles: finished and gifted bottles are hidden from the default list,
+  never deleted -- owner, 2026-12-14, #7
+- Fill level is the source of truth on `remaining_ml`; the label is always derived,
+  never stored -- owner, 2026-12-14, #1
+- Product vs Bottle: proof, barrel and fill level belong to the Bottle, never the
+  Product -- owner, 2026-12-14, #1
+- Server-rendered templates + HTMX, no JS build step -- owner, 2026-12-14, #1
 
 ## Weekly sprint workflow
 

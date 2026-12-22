@@ -23,3 +23,10 @@ known-first-party = ["config", "core", "accounts", "inventory", "recipes"]
 DJANGO_SETTINGS_MODULE = "config.settings.test"
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
+
+[tool.coverage.run]
+source = ["accounts", "config", "core", "inventory", "recipes"]
+omit = ["*/migrations/*"]
+
+[tool.coverage.report]
+skip_covered = false
