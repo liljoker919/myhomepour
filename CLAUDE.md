@@ -131,6 +131,9 @@ requirements on ingredients), but don't write code for them until their issue is
 
 Settled owner decisions, newest first: `one line -- owner, YYYY-MM-DD, #issue`.
 
+- Dependabot never proposes framework major versions (Django). A monthly check
+  (`framework-majors.yml`) opens an "Investigate" issue when one ships; the upgrade waits
+  until every requirement supports it -- owner, 2026-12-24, #85
 - License myhomepour under AGPL-3.0, matching openrtsm -- owner, 2026-12-20, #53
 - Testing plan: fast PR checks (lint, security scan, `makemigrations --check`), full
   nightly (tests, coverage, E2E) -- owner, 2026-12-19, #53
