@@ -73,7 +73,7 @@ Look at the pages the change touches, signed in, not just in the admin:
 
 | Area | Path |
 |---|---|
-| Home | `/` |
+| Home (redirects to the bottle list) | `/` |
 | Bottle list | `/bottles/` |
 | Bottle detail | `/bottles/<id>/` |
 | Add a bottle | `/bottles/add/` |
@@ -105,8 +105,9 @@ docker compose exec -e DJANGO_SETTINGS_MODULE=config.settings.test web pytest --
 ```
 
 The `-e` matters: the container sets `config.settings.dev`, which overrides
-`pyproject.toml`. The suite passes either way, but dev settings use slow password
-hashing. Keep the coverage floor the same as in `.github/workflows/ci.yml`.
+`pyproject.toml`. With dev settings the suite still passes, but it runs about four
+times slower and the photo tests leave files in the media volume. Keep the coverage
+floor the same as in `.github/workflows/ci.yml`.
 
 PR checks don't run the test suite (it runs on push to `main` and nightly), so this
 run is what proves the tests pass before merge.
