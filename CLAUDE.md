@@ -13,6 +13,7 @@ single-household today and multi-user by design; it will become a public product
 | Production (DEEPSPACE9) | `docs/runbooks/production.md` |
 | Restore procedure | `deploy/restore.md` |
 | Verifying a change end to end | `.claude/skills/verify/SKILL.md` |
+| Grooming the backlog (making issues Ready, splitting, sprint prep) | `.claude/skills/groom-backlog/SKILL.md` |
 | Nightly CI results | "Nightly status" issue (label `nightly-status`) |
 | Claude Code run log | "Claude run costs" issue (label `claude-costs`) |
 
