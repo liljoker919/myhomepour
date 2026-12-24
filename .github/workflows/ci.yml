@@ -93,11 +93,11 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
-      # TODO(#53): add --cov-fail-under=<N> once a run has reported the current
-      # number -- never set it higher than what's actually measured.
+      # Floor = measured coverage rounded down (94.96% on 2026-12-24, #72). The report's
+      # "95%" is rounded up. Never set it higher than what's actually measured.
       - run: >-
           pytest --cov=accounts --cov=config --cov=core --cov=inventory --cov=recipes
-          --cov-report=term-missing
+          --cov-report=term-missing --cov-fail-under=94
 
   ci-ok:
     if: always()
