@@ -169,6 +169,9 @@ Sunday to Saturday. Plan: [Weekly sprint operating plan](https://claude.ai/artif
    anything else you find becomes a new issue, not part of this PR.
 5. Run lint and the tests (see Commands). Open a PR with `Closes #<n>` and fill in the
    PR template, mapping each criterion to its test. Don't merge it; Chris merges.
+   Open the PR yourself with `gh pr create` and confirm it exists with `gh pr view`: a
+   "Create PR" link in your comment doesn't count. If `gh pr create` fails, put the error
+   in the status comment's `Blockers:`.
 6. Finish with a status comment on the issue, in exactly this shape. The daily standup
    is built from these comments:
 
