@@ -51,7 +51,7 @@ jobs:
       # The action works on a checkout of the repo; without this step it fails
       # with "not a git repository" before Claude starts.
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
