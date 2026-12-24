@@ -9,6 +9,8 @@ updates:
       minor-and-patch:
         update-types: ["minor", "patch"]
     ignore:
+      # Framework majors are never proposed (owner, 2026-12-24, #85); a monthly
+      # check (framework-majors.yml) opens an investigation issue instead.
       # Stay on Django 5.2 LTS; a major upgrade is its own decision (#72).
       - dependency-name: "django"
         update-types: ["version-update:semver-major"]

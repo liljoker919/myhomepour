@@ -1,0 +1,27 @@
+name: Framework major releases
+
+# Dependabot never proposes framework major versions (owner decision, 2026-12-24, #85).
+# Once a month this checks PyPI for a newer major of each framework than the one
+# pinned, and opens one "Investigate ..." issue for it: can every requirement handle
+# the new version? The upgrade itself is a separate, later ticket.
+
+on:
+  schedule:
+    - cron: "23 13 1 * *"  # 1st of each month, 13:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Open an investigation issue for any new framework major
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/framework_majors.py django=requirements.txt
