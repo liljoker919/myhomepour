@@ -1,0 +1,4 @@
+# Requests Chris's review on every pull request, so PRs opened by Claude Code runs
+# and Dependabot show up under "Review requested" and in his GitHub inbox
+# (owner, 2026-12-27). Review is requested, not required: no branch rule depends on it.
+* @liljoker919
