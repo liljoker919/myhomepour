@@ -47,6 +47,21 @@ jobs:
       )
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: myhomepour
+          POSTGRES_USER: myhomepour
+          POSTGRES_PASSWORD: myhomepour
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U myhomepour"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    # Same as the CI test job, so pytest works unchanged.
+    env:
+      DATABASE_URL: postgres://myhomepour:myhomepour@localhost:5432/myhomepour
+      DJANGO_SETTINGS_MODULE: config.settings.test
     steps:
       # The action works on a checkout of the repo; without this step it fails
       # with "not a git repository" before Claude starts.
@@ -54,6 +69,13 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 1
+
+      # Lets the run lint and test its own change before opening its PR (owner, 2026-12-27).
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
 
       - name: Run Claude Code Action
         id: claude
@@ -66,7 +88,11 @@ jobs:
           # Read-only gh commands, so runs started from an issue can check workflow
           # runs and PR checks (the built-in CI tools only load on PR-triggered runs),
           # plus gh pr create so a run opens its own PR (Chris still reviews and merges).
-          claude_args: --allowedTools "Bash(gh run list:*),Bash(gh run view:*),Bash(gh pr checks:*),Bash(gh pr view:*),Bash(gh issue view:*),Bash(gh pr create:*)"
+          # Plus Python, pip and the test/lint tools (owner, 2026-12-27), so a run tests its own
+          # change before opening its PR instead of leaving the tests to Chris.
+          claude_args: >-
+            --allowedTools "Bash(gh run list:*),Bash(gh run view:*),Bash(gh pr checks:*),Bash(gh pr view:*),Bash(gh issue view:*),Bash(gh pr create:*),Bash(python:*),Bash(python3:*),Bash(pip:*),Bash(pytest:*),Bash(ruff:*)"
+            --append-system-prompt "This GitHub Actions run has no docker compose. Python 3.12 and Postgres 16 are ready; DATABASE_URL and DJANGO_SETTINGS_MODULE=config.settings.test are set. Install with: pip install -r requirements-dev.txt. Lint: ruff check . && ruff format --check . Tests: pytest. Migrations: python manage.py makemigrations --check --dry-run. Run lint and tests before opening the PR and report the results in it."
           # The App token is scoped to contents/pull requests/issues unless asked for more.
           # workflows: write lets runs push changes under .github/workflows/ (as PRs Chris reviews).
           additional_permissions: |
