@@ -62,13 +62,10 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
-      - name: bandit
-        run: >-
+      - run: >-
           bandit -r accounts config core inventory recipes manage.py
           --exclude '*/migrations/*'
-      - name: pip-audit
-        if: always()
-        run: pip-audit -r requirements.txt
+      - run: pip-audit -r requirements.txt
 
   test:
     # Coverage minimum moves to the nightly job, not the PR check (owner decision, #53).
