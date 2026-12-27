@@ -69,7 +69,13 @@ jobs:
       # Runs even when bandit fails, so dependency vulnerabilities are always reported (#76).
       - name: pip-audit
         if: always()
-        run: pip-audit -r requirements.txt
+        # Pillow 13.0.0: CVE-2026-137940 / GHSA-rr9w-vmjp-9cg9, no fixed release yet (#91).
+        # myhomepour never calls PIL.ImageMath (checked in #91), so this one finding is
+        # ignored by ID, never a blanket ignore. Remove both flags when Pillow ships a fix.
+        run: >-
+          pip-audit -r requirements.txt
+          --ignore-vuln CVE-2026-137940
+          --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
   test:
     # Coverage minimum moves to the nightly job, not the PR check (owner decision, #53).
