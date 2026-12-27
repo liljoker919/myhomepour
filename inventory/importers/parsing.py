@@ -378,7 +378,9 @@ def content_key_base(name: str, category: str, style: str, occurrence: int) -> s
     """Fallback key base when the CSV has no ID: stable across edits to Notes,
     Location, Proof and Qty."""
     payload = "|".join([normalize_name(name), normalize_name(category), normalize_name(style)])
-    digest = hashlib.sha1(f"{payload}#{occurrence}".encode()).hexdigest()[:20]
+    digest = hashlib.sha1(f"{payload}#{occurrence}".encode(), usedforsecurity=False).hexdigest()[
+        :20
+    ]
     return f"h:{digest}"
 
 
