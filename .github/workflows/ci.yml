@@ -62,10 +62,14 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
-      - run: >-
+      - name: bandit
+        run: >-
           bandit -r accounts config core inventory recipes manage.py
           --exclude '*/migrations/*'
-      - run: pip-audit -r requirements.txt
+      # Runs even when bandit fails, so dependency vulnerabilities are always reported (#76).
+      - name: pip-audit
+        if: always()
+        run: pip-audit -r requirements.txt
 
   test:
     # Coverage minimum moves to the nightly job, not the PR check (owner decision, #53).
