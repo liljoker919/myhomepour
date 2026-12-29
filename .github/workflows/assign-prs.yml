@@ -1,0 +1,29 @@
+name: Assign PRs
+
+# Assigns every new pull request to Chris, so PRs from Claude Code runs and
+# Dependabot also show under "Assigned to you" (owner, 2026-12-28). CODEOWNERS
+# already requests his review. Assigning a PR never starts a Claude run: claude.yml
+# reacts to assigned issues only.
+#
+# pull_request_target, so Dependabot PRs get a token that can assign. Safe here:
+# the job never checks out or runs the PR's code; it makes one API call.
+on:
+  pull_request_target:
+    types: [opened, reopened, ready_for_review]
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  assign:
+    if: ${{ github.event.pull_request.assignees[0] == null }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Assign to Chris
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh api -X POST "repos/$REPO/issues/$PR/assignees" -f "assignees[]=liljoker919" --silent
