@@ -13,13 +13,13 @@ Requires Docker.
 
 ```sh
 cp .env.example .env            # optional: the defaults work for local dev
-docker compose up -d            # web on http://localhost:8000, Postgres in `db`
+docker compose up -d            # web on http://localhost:8002, Postgres in `db`
 docker compose exec web python manage.py migrate
 docker compose exec web python manage.py createsuperuser
 ```
 
-Open http://localhost:8000/ and log in. If your account has no household yet, you'll be
-asked to create one. The admin is at http://localhost:8000/admin/.
+Open http://localhost:8002/ and log in. If your account has no household yet, you'll be
+asked to create one. The admin is at http://localhost:8002/admin/.
 
 Password-reset emails print to the web container's log in development
 (`docker compose logs web`). Set `EMAIL_URL` in `.env` to send real email.

@@ -6,13 +6,13 @@ Everything below runs through `docker compose exec web …`. Requires Docker.
 
 ```sh
 cp .env.example .env            # optional: the defaults work for local dev
-docker compose up -d            # web on http://localhost:8000, Postgres in `db`
+docker compose up -d            # web on http://localhost:8002, Postgres in `db`
 docker compose exec web python manage.py migrate
 docker compose exec web python manage.py createsuperuser
 ```
 
-Open http://localhost:8000/ and log in. If your account has no household yet,
-you'll be asked to create one. The admin is at http://localhost:8000/admin/.
+Open http://localhost:8002/ and log in. If your account has no household yet,
+you'll be asked to create one. The admin is at http://localhost:8002/admin/.
 
 Password-reset emails print to the web container's log in development
 (`docker compose logs web`). Set `EMAIL_URL` in `.env` to send real email.
@@ -64,4 +64,6 @@ docker compose exec web python manage.py migrate
 - **Migration conflicts after pulling:** `docker compose exec web python manage.py
   makemigrations --check --dry-run` shows what's missing; resolve before running
   `migrate`.
-- **Port 8000 already in use:** set `WEB_PORT` in `.env` to a free port.
+- **Port 8002 already in use:** set `WEB_PORT` in `.env` to a free port. Other local
+  apps on this machine: ledgix uses 8000; openrtsm uses 5442, 6389 and 8035 (its
+  `runserver` defaults to 8000).

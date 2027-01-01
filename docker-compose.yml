@@ -24,7 +24,7 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgres://myhomepour:myhomepour@db:5432/myhomepour}
       MEDIA_ROOT: /data/media
     ports:
-      - "${WEB_PORT:-8000}:8000"
+      - "${WEB_PORT:-8002}:8000"
     volumes:
       - .:/app
       - media:/data/media
