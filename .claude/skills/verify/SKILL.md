@@ -101,13 +101,12 @@ What to look for, every time:
 docker compose exec web ruff check .
 docker compose exec web ruff format --check .
 docker compose exec web python manage.py makemigrations --check --dry-run
-docker compose exec -e DJANGO_SETTINGS_MODULE=config.settings.test web pytest --cov --cov-fail-under=94
+docker compose exec web pytest --cov --cov-fail-under=94
 ```
 
-The `-e` matters: the container sets `config.settings.dev`, which overrides
-`pyproject.toml`. With dev settings the suite still passes, but it runs about four
-times slower and the photo tests leave files in the media volume. Keep the coverage
-floor the same as in `.github/workflows/ci.yml`.
+`pyproject.toml`'s `addopts` passes `--ds=config.settings.test`, which beats the
+container's `DJANGO_SETTINGS_MODULE=config.settings.dev`. Keep the coverage floor the
+same as in `.github/workflows/ci.yml`.
 
 PR checks don't run the test suite (it runs on push to `main` and nightly), so this
 run is what proves the tests pass before merge.
