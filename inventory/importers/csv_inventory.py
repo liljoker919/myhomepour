@@ -14,6 +14,12 @@ A CSV with the export's extra columns (Status, Remaining ml, pick details, pantr
 stock/aliases...) is a restore, not a plain sheet import (#80): those columns are
 read back instead of guessed from Notes, and status/fill go through
 inventory.rules so a restored row can't break their invariants.
+
+`Type=tasting` rows (#81) restore Tastings, linked to their bottle by the bottle's
+own import key (a tasting has no import key of its own). The Taster column maps to
+the household member with that username, falling back to the restoring user. A
+tasting can never attach to another household's bottle: the bottle lookup is always
+scoped to the importing household.
 """
 
 import csv
@@ -22,12 +28,21 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from django.db import transaction
+from django.utils import timezone
 from django.utils.text import slugify
 
-from accounts.models import Household
+from accounts.models import Household, HouseholdMembership
 from core.text import normalize_name
 from inventory import rules
-from inventory.models import Bottle, Category, Location, PantryItem, PickDetails, Product
+from inventory.models import (
+    Bottle,
+    Category,
+    Location,
+    PantryItem,
+    PickDetails,
+    Product,
+    Tasting,
+)
 
 from . import parsing as p
 
@@ -58,6 +73,8 @@ class ImportReport:
     pantry_created: int = 0
     pantry_matched: int = 0
     pantry_skipped: int = 0
+    tastings_created: int = 0
+    tastings_skipped: int = 0
     products_created: int = 0
     locations_created: int = 0
     categories_created: list[str] = field(default_factory=list)
@@ -76,6 +93,8 @@ class ImportReport:
             f"{self.bottles_skipped} skipped (already imported)",
             f"  Pantry items:  {self.pantry_created} created, {self.pantry_matched} matched "
             f"existing, {self.pantry_skipped} skipped (already imported)",
+            f"  Tastings:      {self.tastings_created} created, "
+            f"{self.tastings_skipped} skipped (already imported)",
             f"  Products:      {self.products_created} created",
             f"  Locations:     {self.locations_created} created",
             f"  Store picks:   {self.picks_created} created",
@@ -187,6 +206,10 @@ class InventoryImporter:
     # ------------------------------------------------------------------ rows
 
     def _import_row(self, row_no: int, row: dict[str, str], occurrences: Counter):
+        if row.get("type", "") == "tasting":
+            self._import_tasting(row_no, row, occurrences)
+            return
+
         name = row.get("bottle", "")
         category_raw = row.get("category", "")
         style = row.get("style", "")
@@ -536,6 +559,77 @@ class InventoryImporter:
         item.save()
         self.report.pantry_matched += 1
         self.report.actions.append(f"= PantryItem matched existing: {item.name}")
+
+    def _import_tasting(self, row_no, row, occurrences: Counter):
+        bottle_key = row.get("id", "")
+        bottle = Bottle.objects.filter(household=self.household, import_key=bottle_key).first()
+        if bottle is None:
+            self.report.warnings.append(
+                f"row {row_no}: tasting has no matching bottle for ID {bottle_key!r}, skipped"
+            )
+            return
+
+        fields = p.parse_tasting_fields(row)
+        if not fields.rating_ok:
+            self.report.warnings.append(
+                f"row {row_no}: tasting rating {row.get('rating')!r} is outside 0-100, "
+                "imported with no rating"
+            )
+        taster = self._tasting_author(fields.taster)
+        tasted_on = fields.tasted_on or timezone.localdate()
+
+        # Tastings have no import key of their own, so re-import dedup matches on the
+        # full set of fields: count how many identical tastings already exist and skip
+        # until this run has seen that many (the same way Counter-based content keys
+        # handle multiple identical bottles above).
+        sig = (
+            "tasting",
+            bottle.pk,
+            taster.pk if taster else None,
+            tasted_on,
+            fields.nose,
+            fields.palate,
+            fields.finish,
+            fields.rating,
+            fields.notes,
+        )
+        occurrences[sig] += 1
+        existing = Tasting.objects.filter(
+            bottle=bottle,
+            user=taster,
+            tasted_on=tasted_on,
+            nose=fields.nose,
+            palate=fields.palate,
+            finish=fields.finish,
+            rating=fields.rating,
+            notes=fields.notes,
+        ).count()
+        if occurrences[sig] <= existing:
+            self.report.tastings_skipped += 1
+            return
+
+        Tasting.objects.create(
+            bottle=bottle,
+            user=taster,
+            tasted_on=tasted_on,
+            nose=fields.nose,
+            palate=fields.palate,
+            finish=fields.finish,
+            rating=fields.rating,
+            notes=fields.notes,
+        )
+        self.report.tastings_created += 1
+        self.report.actions.append(f"+ Tasting: {bottle.product.name} on {tasted_on}")
+
+    def _tasting_author(self, taster_username: str):
+        taster_username = (taster_username or "").strip()
+        if taster_username:
+            membership = HouseholdMembership.objects.filter(
+                household=self.household, user__username=taster_username
+            ).first()
+            if membership:
+                return membership.user
+        return self.user
 
     # ------------------------------------------------------------------ lookups
 

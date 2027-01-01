@@ -9,12 +9,12 @@ import pytest
 from django.core.management import call_command
 from django.urls import reverse
 
-from accounts.models import Household, HouseholdMembership
+from accounts.models import Household, HouseholdMembership, User
 from inventory import rules
 from inventory.exporters.csv_inventory import COLUMNS, write_csv
 from inventory.importers import parsing as p
 from inventory.importers.csv_inventory import InventoryImporter
-from inventory.models import Bottle, PantryItem, PickDetails, Product
+from inventory.models import Bottle, PantryItem, PickDetails, Product, Tasting
 
 pytestmark = pytest.mark.django_db
 
@@ -386,6 +386,180 @@ def test_formula_cells_are_escaped_and_restored(household, make_bottle, tmp_path
     restored = Bottle.objects.get(household__name="Restored")
     assert restored.product.name == "=Evil Bourbon"
     assert restored.notes == '=HYPERLINK("http://example.invalid")'
+
+
+# --------------------------------------------------------------------- tastings (#81)
+
+
+def test_tasting_export_links_to_its_bottle_by_import_key(household, make_bottle, user):
+    bottle = make_bottle("Tasted Bourbon")
+    Tasting.objects.create(
+        bottle=bottle,
+        user=user,
+        tasted_on=date(2026, 5, 1),
+        nose="vanilla",
+        palate="oak",
+        finish="long",
+        rating=88,
+        notes="great pour",
+    )
+    out = rows(export_text(household))
+    tasting_rows = [r for r in out if r["Type"] == "tasting"]
+    assert len(tasting_rows) == 1
+    row = tasting_rows[0]
+    assert row["ID"] == bottle.import_key
+    assert row["Taster"] == "owner"
+    assert (row["Tasted on"], row["Nose"], row["Palate"], row["Finish"], row["Rating"]) == (
+        "2026-05-01",
+        "vanilla",
+        "oak",
+        "long",
+        "88",
+    )
+    assert row["Notes"] == "great pour"
+
+
+def test_tasting_restore_maps_author_by_matching_username(household, make_bottle, user, tmp_path):
+    bottle = make_bottle("Mapped Bourbon")
+    Tasting.objects.create(bottle=bottle, user=user, tasted_on=date(2026, 5, 2), rating=90)
+    path = export_file(household, tmp_path)
+
+    run(path, household_name="Restored", user=user)
+    restored_bottle = Bottle.objects.get(household__name="Restored", import_key=bottle.import_key)
+    tasting = Tasting.objects.get(bottle=restored_bottle)
+    assert tasting.user == user
+    assert tasting.rating == 90
+
+
+def test_tasting_restore_falls_back_to_restoring_user_when_author_not_found(
+    household, make_bottle, user, tmp_path
+):
+    bottle = make_bottle("Unmapped Bourbon")
+    guest = User.objects.create_user("guest")
+    HouseholdMembership.objects.create(user=guest, household=household, role="member")
+    Tasting.objects.create(bottle=bottle, user=guest, tasted_on=date(2026, 5, 3), rating=75)
+    path = export_file(household, tmp_path)
+
+    # "guest" isn't a member of "Restored"; the tasting is attributed to the user
+    # doing the restore instead.
+    run(path, household_name="Restored", user=user)
+    restored_bottle = Bottle.objects.get(household__name="Restored", import_key=bottle.import_key)
+    tasting = Tasting.objects.get(bottle=restored_bottle)
+    assert tasting.user == user
+
+
+def test_tasting_reimport_creates_no_duplicates(household, make_bottle, user, tmp_path):
+    bottle = make_bottle("Repeat Bourbon")
+    Tasting.objects.create(
+        bottle=bottle, user=user, tasted_on=date(2026, 5, 4), nose="smoke", rating=82
+    )
+    path = export_file(household, tmp_path)
+
+    report = run(path, user=user)
+    assert report.tastings_created == 0 and report.tastings_skipped == 1
+    assert Tasting.objects.count() == 1
+
+
+def test_tasting_free_text_is_escaped_and_restored(household, make_bottle, user, tmp_path):
+    bottle = make_bottle("Formula Bourbon")
+    Tasting.objects.create(
+        bottle=bottle,
+        user=user,
+        tasted_on=date(2026, 5, 5),
+        nose="=SUM(A1)",
+        palate="+sweet",
+        finish="@finish",
+        notes='=HYPERLINK("http://example.invalid")',
+    )
+    text = export_text(household)
+    row = next(r for r in rows(text) if r["Type"] == "tasting")
+    assert row["Nose"].startswith("'=") and row["Palate"].startswith("'+")
+    assert row["Finish"].startswith("'@") and row["Notes"].startswith("'=")
+
+    path = tmp_path / "tasting.csv"
+    path.write_text(text, encoding="utf-8")
+    run(path, household_name="Restored", user=user)
+    restored_bottle = Bottle.objects.get(household__name="Restored", import_key=bottle.import_key)
+    restored = Tasting.objects.get(bottle=restored_bottle)
+    assert (restored.nose, restored.palate, restored.finish) == ("=SUM(A1)", "+sweet", "@finish")
+    assert restored.notes == '=HYPERLINK("http://example.invalid")'
+
+
+def test_tasting_cannot_attach_to_another_households_bottle(
+    household, other_household, make_bottle, tmp_path
+):
+    theirs = make_bottle("Theirs Bourbon", hh=other_household)
+    row = dict.fromkeys(COLUMNS, "")
+    row.update(ID=theirs.import_key, Bottle="Theirs Bourbon", Type="tasting", Rating="80")
+    path = tmp_path / "cross-household.csv"
+    with path.open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=COLUMNS)
+        writer.writeheader()
+        writer.writerow(row)
+
+    report = run(path, household_name="Test House")
+    assert report.tastings_created == 0
+    assert any("no matching bottle" in w for w in report.warnings)
+    assert Tasting.objects.count() == 0
+
+
+@pytest.mark.parametrize("bad_rating", ["150", "-5"])
+def test_tasting_rating_outside_0_100_is_dropped_with_a_warning(
+    household, make_bottle, tmp_path, bad_rating
+):
+    bottle = make_bottle("Overrated Bourbon")
+    row = dict.fromkeys(COLUMNS, "")
+    row.update(
+        ID=bottle.import_key,
+        Bottle="Overrated Bourbon",
+        Type="tasting",
+        **{"Tasted on": "2026-05-06"},
+        Rating=bad_rating,
+    )
+    path = tmp_path / "bad-rating.csv"
+    with path.open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=COLUMNS)
+        writer.writeheader()
+        writer.writerow(row)
+
+    report = run(path, household_name="Test House")
+    assert report.tastings_created == 1
+    tasting = Tasting.objects.get(bottle=bottle)
+    assert tasting.rating is None
+    assert any("outside 0-100" in w for w in report.warnings)
+
+
+def test_full_round_trip_with_bottles_pantry_and_tastings_is_identical_after_restore(
+    imported, user, tmp_path
+):
+    bottle = Bottle.objects.filter(household=imported).first()
+    Tasting.objects.create(
+        bottle=bottle,
+        user=user,
+        tasted_on=date(2026, 5, 7),
+        nose="caramel",
+        palate="spice",
+        finish="long",
+        rating=91,
+        notes="for the round trip",
+    )
+    path = export_file(imported, tmp_path)
+
+    # Restore into a fresh household, same user doing the restore.
+    run(path, household_name="Restored", user=user)
+    restored = Household.objects.get(name="Restored")
+    assert Bottle.objects.filter(household=restored).count() == 10
+    assert PantryItem.objects.filter(household=restored).count() == 3
+    assert Tasting.objects.filter(bottle__household=restored).count() == 1
+
+    again = export_file(restored, tmp_path, "again.csv")
+
+    def sort_key(r):
+        return (r["Type"], r["ID"], r["Tasted on"])
+
+    assert sorted(rows(path.read_text(encoding="utf-8")), key=sort_key) == sorted(
+        rows(again.read_text(encoding="utf-8")), key=sort_key
+    )
 
 
 # ---------------------------------------------------------------------------- view

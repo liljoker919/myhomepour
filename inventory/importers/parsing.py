@@ -520,6 +520,36 @@ def parse_pantry_restore_fields(row: dict) -> PantryRestoreFields:
     )
 
 
+@dataclass
+class TastingRestoreFields:
+    """A tasting row's columns, parsed back for `_import_tasting` (#81)."""
+
+    taster: str = ""
+    tasted_on: date | None = None
+    nose: str = ""
+    palate: str = ""
+    finish: str = ""
+    rating: int | None = None
+    rating_ok: bool = True
+    notes: str = ""
+
+
+def parse_tasting_fields(row: dict) -> TastingRestoreFields:
+    rating_raw = row.get("rating", "")
+    rating = parse_int_field(rating_raw)
+    rating_ok = rating is None or 0 <= rating <= 100
+    return TastingRestoreFields(
+        taster=row.get("taster", ""),
+        tasted_on=parse_date_iso(row.get("tasted on", "")),
+        nose=row.get("nose", ""),
+        palate=row.get("palate", ""),
+        finish=row.get("finish", ""),
+        rating=rating if rating_ok else None,
+        rating_ok=rating_ok,
+        notes=row.get("notes", ""),
+    )
+
+
 # Spreadsheet apps run cells starting with these as formulas. Exports prefix them with
 # an apostrophe; imports remove it again so the round trip is exact.
 FORMULA_PREFIXES = ("=", "+", "@")
