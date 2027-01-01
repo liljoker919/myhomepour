@@ -8,8 +8,10 @@ Location, Notes), so `import_inventory` reads an export directly:
   The importer recognises these and skips rows that already exist, so re-importing
   an export into the same household creates nothing;
 - a bottle that isn't 750 ml carries its size in the name, as the sheet did.
-The remaining columns (status, fill, pick details...) are for people; the importer
-ignores them. Cells that would run as spreadsheet formulas are prefixed with "'".
+The remaining columns (status, fill, pick details, pantry stock/aliases...) are for
+people to read, but `import_inventory` also restores them into a new household from
+these columns (#80): Fill is still derived, never read back. Cells that would run as
+spreadsheet formulas are prefixed with "'".
 """
 
 import csv
@@ -33,6 +35,7 @@ COLUMNS = [
     "Status",
     "Fill",
     "Remaining ml",
+    "Remaining before finish",
     "Size ml",
     "Opened on",
     "Sipping only",
@@ -81,6 +84,7 @@ def bottle_row(b: Bottle) -> dict:
         "Status": b.get_status_display(),
         "Fill": b.fill_label,
         "Remaining ml": b.remaining_ml,
+        "Remaining before finish": b.remaining_before_finish,
         "Size ml": b.size_ml,
         "Opened on": b.opened_on,
         "Sipping only": b.sipping_only,

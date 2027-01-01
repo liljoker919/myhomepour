@@ -2,6 +2,7 @@
 
 import csv
 import io
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -9,10 +10,11 @@ from django.core.management import call_command
 from django.urls import reverse
 
 from accounts.models import Household, HouseholdMembership
+from inventory import rules
 from inventory.exporters.csv_inventory import COLUMNS, write_csv
 from inventory.importers import parsing as p
 from inventory.importers.csv_inventory import InventoryImporter
-from inventory.models import Bottle, PantryItem, Product
+from inventory.models import Bottle, PantryItem, PickDetails, Product
 
 pytestmark = pytest.mark.django_db
 
@@ -161,6 +163,130 @@ def test_restore_into_an_empty_household(imported, tmp_path):
 def test_original_sheet_after_restore_creates_nothing(imported, tmp_path, sample_csv):
     run(export_file(imported, tmp_path), household_name="Restored")
     assert created(run(sample_csv, household_name="Restored")) == 0
+
+
+# --------------------------------------------------------------- restore (#80)
+
+
+def test_restore_round_trips_status_fill_and_pick_details(imported, tmp_path):
+    path = export_file(imported, tmp_path)
+    run(path, household_name="Restored")
+    restored = Household.objects.get(name="Restored")
+
+    rye = Bottle.objects.get(household=restored, product__name="Harbor Light Rye")
+    assert (rye.status, rye.remaining_ml, rye.fill_label) == ("open", 375, "½")
+
+    pick = Bottle.objects.get(household=restored, product__name="Millpond Single Barrel")
+    assert pick.sipping_only is True
+    assert str(pick.proof) == "118.40"
+    assert pick.pick_details.store == "Lakeside ABC"
+    assert pick.pick_details.pick_name == "Lakeside ABC 2025"
+    assert pick.pick_details.barrel_no == "1142"
+    assert pick.pick_details.warehouse == "K"
+    assert str(pick.pick_details.bottled_on) == "2025-03-14"
+
+    decanter = Bottle.objects.get(household=restored, product__name="Mystery decanter")
+    assert decanter.needs_review is True
+    assert decanter.review_note == 'notes: "Identify"'
+
+    # Re-exporting the restored household reproduces the same rows (#13's guarantee).
+    again = export_file(restored, tmp_path, "restored-export.csv")
+    assert sorted(rows(path.read_text(encoding="utf-8")), key=lambda r: r["ID"]) == sorted(
+        rows(again.read_text(encoding="utf-8")), key=lambda r: r["ID"]
+    )
+
+
+def test_restore_round_trips_sipping_only_switched_off_for_a_store_pick(
+    household, make_bottle, tmp_path
+):
+    # PickDetails.save() defaults a new store pick to sipping-only; Chris switched
+    # this one off, and the restore must not bring the default back (review on #80).
+    bottle = make_bottle("Ridgeline Select", status=Bottle.Status.SEALED, size_ml=750)
+    PickDetails.objects.create(bottle=bottle, store="Ridgeline ABC", pick_name="Ridgeline ABC 2025")
+    bottle.sipping_only = False
+    bottle.save(update_fields=["sipping_only"])
+
+    path = export_file(household, tmp_path)
+    assert {r["Bottle"]: r["Sipping only"] for r in rows(path.read_text(encoding="utf-8"))}[
+        "Ridgeline Select"
+    ] == "no"
+
+    run(path, household_name="Restored")
+    restored = Bottle.objects.get(household__name="Restored", product__name="Ridgeline Select")
+    assert restored.sipping_only is False
+    assert restored.pick_details.store == "Ridgeline ABC"
+
+    # Re-exporting the restored household reproduces the same row.
+    again = export_file(Household.objects.get(name="Restored"), tmp_path, "again.csv")
+    assert rows(path.read_text(encoding="utf-8")) == rows(again.read_text(encoding="utf-8"))
+
+
+def test_restore_round_trips_financials_and_reopening_a_finished_bottle(
+    household, make_bottle, tmp_path
+):
+    make_bottle(
+        "Top Shelf Bourbon",
+        status=Bottle.Status.FINISHED,
+        size_ml=750,
+        remaining_ml=0,
+        remaining_before_finish=200,
+        purchase_price=Decimal("39.99"),
+        purchased_on=date(2026, 1, 1),
+    )
+    path = export_file(household, tmp_path)
+    run(path, household_name="Restored")
+    restored = Bottle.objects.get(household__name="Restored", product__name="Top Shelf Bourbon")
+    assert restored.status == "finished"
+    assert restored.remaining_ml == 0
+    assert restored.remaining_before_finish == 200
+    assert restored.purchase_price == Decimal("39.99")
+    assert restored.purchased_on == date(2026, 1, 1)
+
+    # The export gained "Remaining before finish" (#80 item 2) so this fill comes back.
+    error, _notes = rules.change_status(restored, Bottle.Status.OPEN)
+    assert error is None and restored.remaining_ml == 200
+
+
+def test_restore_flags_a_fill_conflict_for_review(household, tmp_path):
+    row = dict.fromkeys(COLUMNS, "")
+    row.update(
+        ID="h:conflictedbourbon1:1",
+        Bottle="Conflicted Bourbon",
+        Category="Bourbon",
+        Qty="1",
+        Type="bottle",
+        Status="Sealed",
+        Fill="full",
+        **{"Remaining ml": "375", "Size ml": "750", "Needs review": "no"},
+    )
+    path = tmp_path / "conflict.csv"
+    with path.open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=COLUMNS)
+        writer.writeheader()
+        writer.writerow(row)
+
+    report = run(path, household_name="Restored")
+    assert report.bottles_created == 1
+    bottle = Bottle.objects.get(household__name="Restored", product__name="Conflicted Bourbon")
+    assert bottle.status == "sealed"
+    assert bottle.remaining_ml == 750  # sealed means full; the rules win over the raw cell
+    assert bottle.needs_review is True
+    assert "conflicts with status sealed" in bottle.review_note
+    assert len(report.needs_review) == 1
+
+
+def test_restore_round_trips_pantry_stock_and_aliases(household, tmp_path):
+    PantryItem.objects.create(
+        household=household,
+        name="Dried hibiscus",
+        in_stock=False,
+        aliases=["Hibiscus flowers"],
+    )
+    path = export_file(household, tmp_path)
+    run(path, household_name="Restored")
+    restored = PantryItem.objects.get(household__name="Restored", name="Dried hibiscus")
+    assert restored.in_stock is False
+    assert restored.aliases == ["Hibiscus flowers"]
 
 
 def test_sheet_with_id_column_round_trips(household, tmp_path):

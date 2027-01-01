@@ -404,6 +404,122 @@ def full_key(row_id: str) -> str | None:
     return row_id if FULL_KEY_RE.match(row_id) else None
 
 
+# --------------------------------------------------------------------------- restore (#80)
+# The export's extra columns (status, fill, pick details, pantry stock/aliases) are for
+# people to read, but a restore into an empty household should bring them back too.
+
+#: Bottle.Status values, mirrored here so this module stays free of model imports.
+BOTTLE_STATUSES = {"sealed", "open", "finished", "gifted"}
+
+
+def parse_status(raw: str) -> str | None:
+    text = (raw or "").strip().lower()
+    return text if text in BOTTLE_STATUSES else None
+
+
+def parse_bool(raw: str) -> bool | None:
+    """'yes'/'no' (as the export writes) -> True/False. Blank or unrecognized -> None."""
+    text = (raw or "").strip().lower()
+    if text in ("yes", "true", "1"):
+        return True
+    if text in ("no", "false", "0"):
+        return False
+    return None
+
+
+def parse_date_iso(raw: str) -> date | None:
+    text = (raw or "").strip()
+    if not text:
+        return None
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def parse_decimal_field(raw: str) -> Decimal | None:
+    text = (raw or "").strip()
+    if not text:
+        return None
+    try:
+        return Decimal(text)
+    except InvalidOperation:
+        return None
+
+
+def parse_int_field(raw: str) -> int | None:
+    value = parse_decimal_field(raw)
+    return int(value) if value is not None else None
+
+
+def parse_aliases(raw: str) -> list[str]:
+    return [a.strip() for a in (raw or "").split(",") if a.strip()]
+
+
+@dataclass
+class RestoreFields:
+    """A bottle row's export-only columns, parsed back for `_import_bottles`."""
+
+    status: str | None = None
+    remaining_ml: int | None = None
+    remaining_before_finish: int | None = None
+    size_ml: int | None = None
+    opened_on: date | None = None
+    sipping_only: bool | None = None
+    purchase_price: Decimal | None = None
+    purchased_on: date | None = None
+    needs_review: bool | None = None
+    review_note: str = ""
+    store_pick: bool | None = None
+    pick_name: str = ""
+    store: str = ""
+    barrel_no: str = ""
+    warehouse: str = ""
+    rick: str = ""
+    bottled_on: date | None = None
+
+
+def parse_restore_fields(row: dict) -> RestoreFields:
+    return RestoreFields(
+        status=parse_status(row.get("status", "")),
+        remaining_ml=parse_int_field(row.get("remaining ml", "")),
+        remaining_before_finish=parse_int_field(row.get("remaining before finish", "")),
+        size_ml=parse_int_field(row.get("size ml", "")),
+        opened_on=parse_date_iso(row.get("opened on", "")),
+        sipping_only=parse_bool(row.get("sipping only", "")),
+        purchase_price=parse_decimal_field(row.get("purchase price", "")),
+        purchased_on=parse_date_iso(row.get("purchased on", "")),
+        needs_review=parse_bool(row.get("needs review", "")),
+        review_note=row.get("review note", ""),
+        store_pick=parse_bool(row.get("store pick", "")),
+        pick_name=row.get("pick name", ""),
+        store=row.get("store", ""),
+        barrel_no=row.get("barrel", ""),
+        warehouse=row.get("warehouse", ""),
+        rick=row.get("rick", ""),
+        bottled_on=parse_date_iso(row.get("bottled on", "")),
+    )
+
+
+@dataclass
+class PantryRestoreFields:
+    """A pantry row's export-only columns, parsed back for `_import_pantry`."""
+
+    needs_review: bool | None = None
+    review_note: str = ""
+    in_stock: bool | None = None
+    aliases: list[str] = field(default_factory=list)
+
+
+def parse_pantry_restore_fields(row: dict) -> PantryRestoreFields:
+    return PantryRestoreFields(
+        needs_review=parse_bool(row.get("needs review", "")),
+        review_note=row.get("review note", ""),
+        in_stock=parse_bool(row.get("in stock", "")),
+        aliases=parse_aliases(row.get("also known as", "")),
+    )
+
+
 # Spreadsheet apps run cells starting with these as formulas. Exports prefix them with
 # an apostrophe; imports remove it again so the round trip is exact.
 FORMULA_PREFIXES = ("=", "+", "@")
