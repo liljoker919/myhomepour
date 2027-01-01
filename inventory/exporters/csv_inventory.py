@@ -12,6 +12,9 @@ The remaining columns (status, fill, pick details, pantry stock/aliases...) are 
 people to read, but `import_inventory` also restores them into a new household from
 these columns (#80): Fill is still derived, never read back. Cells that would run as
 spreadsheet formulas are prefixed with "'".
+
+Tastings are rows too, `Type=tasting`, linked to their bottle by the bottle's ID
+column rather than getting one of their own (#81), so one file is a complete backup.
 """
 
 import csv
@@ -20,7 +23,7 @@ from decimal import Decimal
 from django.db.models.functions import Lower
 
 from inventory.importers.parsing import escape_cell
-from inventory.models import Bottle, PantryItem
+from inventory.models import Bottle, PantryItem, Tasting
 
 COLUMNS = [
     "ID",
@@ -53,6 +56,12 @@ COLUMNS = [
     "Quantity",
     "In stock",
     "Also known as",
+    "Taster",
+    "Tasted on",
+    "Nose",
+    "Palate",
+    "Finish",
+    "Rating",
 ]
 
 
@@ -121,6 +130,21 @@ def pantry_row(item: PantryItem) -> dict:
     }
 
 
+def tasting_row(t: Tasting) -> dict:
+    return {
+        "ID": t.bottle.import_key,
+        "Bottle": t.bottle.product.name,
+        "Type": "tasting",
+        "Taster": t.user.username if t.user else "",
+        "Tasted on": t.tasted_on,
+        "Nose": t.nose,
+        "Palate": t.palate,
+        "Finish": t.finish,
+        "Rating": t.rating,
+        "Notes": t.notes,
+    }
+
+
 def rows_for(household):
     bottles = (
         Bottle.objects.filter(household=household)
@@ -132,8 +156,16 @@ def rows_for(household):
         .select_related("location")
         .order_by("kind", Lower("name"), "pk")
     )
+    # Bottles (and pantry items) come first so a tasting's bottle already exists
+    # when `import_inventory` reaches the tasting row that links to it.
+    tastings = (
+        Tasting.objects.filter(bottle__household=household)
+        .select_related("bottle__product", "user")
+        .order_by("tasted_on", "pk")
+    )
     yield from (bottle_row(b) for b in bottles)
     yield from (pantry_row(i) for i in items)
+    yield from (tasting_row(t) for t in tastings)
 
 
 def write_csv(household, fh) -> int:

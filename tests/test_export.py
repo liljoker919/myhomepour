@@ -9,12 +9,12 @@ import pytest
 from django.core.management import call_command
 from django.urls import reverse
 
-from accounts.models import Household, HouseholdMembership
+from accounts.models import Household, HouseholdMembership, User
 from inventory import rules
 from inventory.exporters.csv_inventory import COLUMNS, write_csv
 from inventory.importers import parsing as p
 from inventory.importers.csv_inventory import InventoryImporter
-from inventory.models import Bottle, PantryItem, PickDetails, Product
+from inventory.models import Bottle, PantryItem, PickDetails, Product, Tasting
 
 pytestmark = pytest.mark.django_db
 
@@ -360,6 +360,121 @@ def test_ids_that_only_look_like_keys_are_sheet_ids():
     assert p.full_key("app:" + "a" * 32) == "app:" + "a" * 32
     for sheet_id in ("B-7", "app:12", "h:xyz:1", "id:b-7", "app:" + "A" * 32):
         assert p.full_key(sheet_id) is None
+
+
+# --------------------------------------------------------------------- tastings (#81)
+
+
+def test_tasting_is_exported_linked_to_its_bottle_by_id(household, make_bottle, user):
+    bottle = make_bottle("Ridgeline Select")
+    Tasting.objects.create(
+        bottle=bottle,
+        user=user,
+        tasted_on=date(2026, 5, 1),
+        nose="Caramel",
+        palate="Oak, vanilla",
+        finish="Long",
+        rating=87,
+        notes="Shared with the neighbors",
+    )
+    out = rows(export_text(household))
+    assert list(out[0]) == COLUMNS
+    tasting = next(r for r in out if r["Type"] == "tasting")
+    assert tasting["ID"] == bottle.import_key
+    assert tasting["Bottle"] == "Ridgeline Select"
+    assert tasting["Taster"] == "owner"
+    assert tasting["Tasted on"] == "2026-05-01"
+    assert (tasting["Nose"], tasting["Palate"], tasting["Finish"]) == (
+        "Caramel",
+        "Oak, vanilla",
+        "Long",
+    )
+    assert tasting["Rating"] == "87"
+    assert tasting["Notes"] == "Shared with the neighbors"
+
+
+def test_tasting_restore_maps_author_to_the_same_username_in_the_household(
+    household, make_bottle, user, tmp_path
+):
+    bottle = make_bottle("Ridgeline Select")
+    Tasting.objects.create(bottle=bottle, user=user, tasted_on=date(2026, 5, 1))
+    path = export_file(household, tmp_path)
+
+    # "owner" is already a member of a second household, as can happen when the
+    # same person restores into a household they also belong to.
+    other = Household.objects.create(name="Shared House")
+    HouseholdMembership.objects.create(user=user, household=other, role="member")
+
+    run(path, household_name="Shared House")
+    restored = Tasting.objects.get(bottle__household=other)
+    assert restored.user == user
+
+
+def test_tasting_restore_falls_back_to_the_restoring_user_when_no_member_matches(
+    household, make_bottle, user, tmp_path
+):
+    bottle = make_bottle("Ridgeline Select")
+    Tasting.objects.create(bottle=bottle, user=user, tasted_on=date(2026, 5, 1))
+    path = export_file(household, tmp_path)
+
+    restoring_user = User.objects.create_user("restorer", password="pw")
+    run(path, household_name="Restored", user=restoring_user)
+    restored = Tasting.objects.get(bottle__household__name="Restored")
+    assert restored.user == restoring_user
+
+
+def test_reimporting_creates_no_duplicate_tastings(household, make_bottle, user, tmp_path):
+    bottle = make_bottle("Ridgeline Select")
+    Tasting.objects.create(bottle=bottle, user=user, tasted_on=date(2026, 5, 1), notes="First pour")
+    path = export_file(household, tmp_path)
+    report = run(path)
+    assert report.tastings_created == 0 and report.tastings_skipped == 1
+    assert Tasting.objects.filter(bottle__household=household).count() == 1
+
+
+def test_formula_like_tasting_fields_round_trip(household, make_bottle, user, tmp_path):
+    bottle = make_bottle("Ridgeline Select")
+    Tasting.objects.create(
+        bottle=bottle,
+        user=user,
+        tasted_on=date(2026, 5, 1),
+        nose="=HYPERLINK('http://example.invalid')",
+        palate="+sweet",
+        finish="@long",
+        notes="=SUM(A1)",
+    )
+    text = export_text(household)
+    row = next(r for r in rows(text) if r["Type"] == "tasting")
+    assert row["Nose"].startswith("'=")
+    assert "\n=" not in text and ",=" not in text
+
+    path = tmp_path / "x.csv"
+    path.write_text(text, encoding="utf-8")
+    run(path, household_name="Restored")
+    restored = Tasting.objects.get(bottle__household__name="Restored")
+    assert restored.nose == "=HYPERLINK('http://example.invalid')"
+    assert restored.palate == "+sweet"
+    assert restored.finish == "@long"
+    assert restored.notes == "=SUM(A1)"
+
+
+def test_tasting_cannot_attach_to_a_bottle_in_another_household(
+    household, other_household, make_bottle, tmp_path
+):
+    other_bottle = make_bottle("Not Mine", hh=other_household)
+    row = dict.fromkeys(COLUMNS, "")
+    row.update(ID=other_bottle.import_key, Bottle="Not Mine", Type="tasting", Notes="sneaky")
+    path = tmp_path / "cross_household.csv"
+    with path.open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=COLUMNS)
+        writer.writeheader()
+        writer.writerow(row)
+
+    report = run(path, household_name="Test House")
+    assert report.tastings_created == 0
+    assert any("not found in this household" in w for w in report.warnings)
+    assert Tasting.objects.filter(bottle__household=other_household).count() == 0
+    assert not Tasting.objects.filter(bottle__household=household).exists()
 
 
 # --------------------------------------------------------------- formula escaping
