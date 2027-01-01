@@ -1,3 +1,6 @@
+from datetime import date
+from decimal import Decimal
+
 import pytest
 from django.core.management import CommandError, call_command
 
@@ -206,3 +209,86 @@ def test_parse_name():
     assert parsed.product_name == "Woodford Double Oaked"
     assert parsed.pick_label == "WC 2024 pick"
     assert p.parse_name("Double Black (1 L)").size_ml == 1000
+
+
+# --------------------------------------------------------------- restore parsing (#80)
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [("Sealed", "sealed"), ("open", "open"), ("FINISHED", "finished"), ("", None), ("bogus", None)],
+)
+def test_parse_status(raw, expected):
+    assert p.parse_status(raw) == expected
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [("yes", True), ("No", False), ("true", True), ("0", False), ("", None), ("maybe", None)],
+)
+def test_parse_bool(raw, expected):
+    assert p.parse_bool(raw) == expected
+
+
+def test_parse_date_iso():
+    assert p.parse_date_iso("2025-03-14") == date(2025, 3, 14)
+    assert p.parse_date_iso("") is None
+    assert p.parse_date_iso("03/14/2025") is None
+
+
+def test_parse_decimal_field():
+    assert p.parse_decimal_field("39.99") == Decimal("39.99")
+    assert p.parse_decimal_field("") is None
+    assert p.parse_decimal_field("not a number") is None
+
+
+def test_parse_int_field():
+    assert p.parse_int_field("375") == 375
+    assert p.parse_int_field("") is None
+
+
+def test_parse_aliases():
+    assert p.parse_aliases("Foo, Bar,  Baz ") == ["Foo", "Bar", "Baz"]
+    assert p.parse_aliases("") == []
+
+
+def test_parse_restore_fields():
+    row = {
+        "status": "Open",
+        "remaining ml": "300",
+        "remaining before finish": "",
+        "size ml": "750",
+        "opened on": "2025-01-02",
+        "sipping only": "yes",
+        "purchase price": "39.99",
+        "purchased on": "2025-01-01",
+        "needs review": "no",
+        "review note": "",
+        "store pick": "no",
+        "pick name": "",
+        "store": "",
+        "barrel": "",
+        "warehouse": "",
+        "rick": "",
+        "bottled on": "",
+    }
+    restore = p.parse_restore_fields(row)
+    assert restore.status == "open"
+    assert restore.remaining_ml == 300
+    assert restore.remaining_before_finish is None
+    assert restore.size_ml == 750
+    assert restore.opened_on == date(2025, 1, 2)
+    assert restore.sipping_only is True
+    assert restore.purchase_price == Decimal("39.99")
+    assert restore.purchased_on == date(2025, 1, 1)
+    assert restore.needs_review is False
+    assert restore.store_pick is False
+
+
+def test_parse_pantry_restore_fields():
+    row = {"needs review": "yes", "review note": "check", "in stock": "no", "also known as": "A, B"}
+    restore = p.parse_pantry_restore_fields(row)
+    assert restore.needs_review is True
+    assert restore.review_note == "check"
+    assert restore.in_stock is False
+    assert restore.aliases == ["A", "B"]

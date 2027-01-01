@@ -9,6 +9,11 @@ already exists are skipped. An ID that is already a complete key (as written by
 the CSV export, #13) is used verbatim, so an export re-imports as a no-op.
 --dry-run runs everything in a transaction and rolls it back, so it reports
 exactly what a real run would create.
+
+A CSV with the export's extra columns (Status, Remaining ml, pick details, pantry
+stock/aliases...) is a restore, not a plain sheet import (#80): those columns are
+read back instead of guessed from Notes, and status/fill go through
+inventory.rules so a restored row can't break their invariants.
 """
 
 import csv
@@ -21,6 +26,7 @@ from django.utils.text import slugify
 
 from accounts.models import Household
 from core.text import normalize_name
+from inventory import rules
 from inventory.models import Bottle, Category, Location, PantryItem, PickDetails, Product
 
 from . import parsing as p
@@ -146,6 +152,9 @@ class InventoryImporter:
                     "keys. Renaming a bottle or changing its category/style in the sheet will "
                     "import it again. Add an ID column for fully stable keys."
                 )
+            # Only the CSV export (#13) writes these; the original sheet never does, so
+            # their presence is how a restore is told apart from a sheet import (#80).
+            self.has_restore_columns = "needs review" in columns
             rows = []
             for i, raw in enumerate(reader, start=2):  # row 1 is the header
                 row = {
@@ -208,7 +217,10 @@ class InventoryImporter:
                 f'row {row_no}: {name} — unreadable Qty "{row.get("qty")}", assumed 1'
             )
 
-        review = p.review_reason(name, style, notes)
+        # Restore rows already carry their own Needs review/Review note columns (set by
+        # a previous import or the app); re-running the notes heuristic on them would
+        # duplicate that text and break the "re-export is identical" guarantee.
+        review = "" if self.has_restore_columns else p.review_reason(name, style, notes)
 
         if p.is_pantry_category(category_raw):
             key = exact_key or p.unit_key(key_base, 1)
@@ -252,7 +264,13 @@ class InventoryImporter:
             return
 
         parsed = p.parse_name(name)
-        size_ml = parsed.size_ml or p.size_from_notes(notes) or 750
+        restore = p.parse_restore_fields(row) if self.has_restore_columns else None
+        size_ml = (
+            (restore.size_ml if restore else None)
+            or parsed.size_ml
+            or p.size_from_notes(notes)
+            or 750
+        )
 
         proof, proof_ok = p.parse_proof(row.get("proof", ""))
         extra_notes = []
@@ -264,7 +282,22 @@ class InventoryImporter:
         if proof is None and proof_ok:
             proof = p.proof_from_notes(notes)
 
-        pick = p.detect_pick(name, style, notes, parsed.pick_label)
+        if restore is not None:
+            pick = (
+                p.PickInfo(
+                    certain=True,
+                    store=restore.store,
+                    pick_name=restore.pick_name,
+                    barrel_no=restore.barrel_no,
+                    warehouse=restore.warehouse,
+                    rick=restore.rick,
+                    bottled_on=restore.bottled_on,
+                )
+                if restore.store_pick
+                else None
+            )
+        else:
+            pick = p.detect_pick(name, style, notes, parsed.pick_label)
         is_pick = bool(pick and pick.certain)
 
         category = self._category(category_raw)
@@ -276,44 +309,58 @@ class InventoryImporter:
                 f'row {row_no}: {name} — {qty} units but Location "{row.get("location")}" '
                 "doesn't split evenly; check locations"
             )
-        open_units = p.open_unit_indexes(notes, qty, unit_locations)
-        fill_fraction = p.parse_fill_fraction(notes)
-        if fill_fraction is not None and not open_units:
-            open_units = {1}
 
-        if review:
-            self.report.needs_review.append(p_note(row_no, name, review))
+        if restore is None:
+            open_units = p.open_unit_indexes(notes, qty, unit_locations)
+            fill_fraction = p.parse_fill_fraction(notes)
+            if fill_fraction is not None and not open_units:
+                open_units = {1}
+        else:
+            open_units, fill_fraction = set(), None  # Status/Remaining ml drive this instead
 
         created_any = False
         for i, key in enumerate(keys, start=1):
             if key in existing:
                 continue
-            is_open = i in open_units
-            remaining = size_ml
-            if is_open and fill_fraction is not None:
-                remaining = round(size_ml * fill_fraction)
-            bottle = Bottle.objects.create(
-                household=self.household,
-                product=product,
-                added_by=self.user,
-                proof=proof,
-                size_ml=size_ml,
-                remaining_ml=remaining,
-                location=self._location(unit_locations[i - 1]),
-                status=Bottle.Status.OPEN if is_open else Bottle.Status.SEALED,
-                needs_review=bool(review),
-                review_note=review[:255],
-                import_key=key,
-                notes="\n".join([notes, *extra_notes]).strip(),
-            )
+            location = self._location(unit_locations[i - 1])
+            full_notes = "\n".join([notes, *extra_notes]).strip()
+            if restore is not None:
+                bottle = self._restored_bottle(
+                    product, proof, size_ml, location, full_notes, key, restore
+                )
+            else:
+                is_open = i in open_units
+                remaining = size_ml
+                if is_open and fill_fraction is not None:
+                    remaining = round(size_ml * fill_fraction)
+                bottle = Bottle.objects.create(
+                    household=self.household,
+                    product=product,
+                    added_by=self.user,
+                    proof=proof,
+                    size_ml=size_ml,
+                    remaining_ml=remaining,
+                    location=location,
+                    status=Bottle.Status.OPEN if is_open else Bottle.Status.SEALED,
+                    needs_review=bool(review),
+                    review_note=review[:255],
+                    import_key=key,
+                    notes=full_notes,
+                )
             created_any = True
             self.report.bottles_created += 1
-            label = bottle.status if is_open is False else f"open, {bottle.fill_label}"
+            if bottle.needs_review:
+                self.report.needs_review.append(p_note(row_no, name, bottle.review_note))
+            label = (
+                bottle.status
+                if bottle.status != Bottle.Status.OPEN
+                else (f"open, {bottle.fill_label}")
+            )
             self.report.actions.append(
                 f"+ Bottle: {product.name} [{category.name}] {size_ml} ml"
                 f" @ {bottle.location or '—'} ({label})"
                 + (f" unit {i}/{qty}" if qty > 1 else "")
-                + (" NEEDS REVIEW" if review else "")
+                + (" NEEDS REVIEW" if bottle.needs_review else "")
             )
             if is_pick:
                 PickDetails.objects.create(
@@ -344,6 +391,62 @@ class InventoryImporter:
                     p_note(row_no, name, f"signals: {', '.join(pick.signals)}")
                 )
 
+    def _restored_bottle(self, product, proof, size_ml, location, notes, key, restore):
+        """Build a Bottle from an export's restore columns (#80), routing status and
+        fill through `inventory.rules` so a restored row can't break their invariants.
+
+        Moves from an imagined sealed-and-full bottle to the CSV's status, the same way
+        the form/quick controls move a real bottle between statuses. A row whose Status
+        and Remaining ml disagree (e.g. sealed but not full) is imported anyway, with
+        the rule's (consistent) values and a review flag, rather than rejected.
+        """
+        status = restore.status or Bottle.Status.SEALED
+        bottle = Bottle(
+            household=self.household,
+            product=product,
+            added_by=self.user,
+            proof=proof,
+            size_ml=size_ml,
+            status=status,
+            location=location,
+            purchase_price=restore.purchase_price,
+            purchased_on=restore.purchased_on,
+            sipping_only=bool(restore.sipping_only),
+            import_key=key,
+            notes=notes,
+        )
+        desired_remaining = restore.remaining_ml if restore.remaining_ml is not None else size_ml
+        bottle.remaining_ml = (
+            restore.remaining_before_finish
+            if status == Bottle.Status.FINISHED and restore.remaining_before_finish is not None
+            else desired_remaining
+        )
+        previous = {"status": Bottle.Status.SEALED, "size_ml": size_ml, "opened_on": None}
+        rules.apply_fill_rules(bottle, previous)
+        bottle.opened_on = restore.opened_on  # reproduce exactly; the rule may default it
+
+        conflicts = []
+        if status == Bottle.Status.FINISHED:
+            if (
+                restore.remaining_before_finish is not None
+                and bottle.remaining_before_finish != restore.remaining_before_finish
+            ):
+                conflicts.append(
+                    f"Remaining before finish was {restore.remaining_before_finish}, "
+                    f"reset to {bottle.remaining_before_finish}"
+                )
+        elif restore.remaining_ml is not None and bottle.remaining_ml != restore.remaining_ml:
+            conflicts.append(
+                f"Remaining ml {restore.remaining_ml} conflicts with status {status}; "
+                f"reset to {bottle.remaining_ml}"
+            )
+
+        note_parts = [n for n in (restore.review_note, *conflicts) if n]
+        bottle.needs_review = bool(restore.needs_review) or bool(conflicts)
+        bottle.review_note = "; ".join(note_parts)[:255]
+        bottle.save()
+        return bottle
+
     def _import_pantry(self, row_no, row, key, qty, review):
         name = row["bottle"]
         notes = row.get("notes", "")
@@ -354,15 +457,33 @@ class InventoryImporter:
         parsed = p.parse_name(name)
         clean_name = parsed.product_name
         size = parsed.size_text
-        if qty and qty > 1:
-            quantity = f"{qty} × {size}" if size else str(qty)
+        if self.has_restore_columns:
+            # Restore rows are one pantry item each (Qty is always 1 on export); the
+            # Quantity column is the item's own free text, verbatim, blank included.
+            quantity = row.get("quantity", "")
         else:
-            quantity = size or (str(qty) if qty else "")
-        quantity = row.get("quantity") or quantity  # exports carry the item's own text
+            if qty and qty > 1:
+                quantity = f"{qty} × {size}" if size else str(qty)
+            else:
+                quantity = size or (str(qty) if qty else "")
+            quantity = row.get("quantity") or quantity  # a sheet with its own Quantity column
         location_name = p.split_locations(row.get("location", ""), 1)[0][0]
         kind = p.pantry_kind(row.get("category", ""), row.get("style", ""))
-        if review:
-            self.report.needs_review.append(p_note(row_no, name, review))
+
+        if self.has_restore_columns:
+            restore = p.parse_pantry_restore_fields(row)
+            needs_review = bool(restore.needs_review)
+            review_note = restore.review_note[:255]
+            in_stock = restore.in_stock if restore.in_stock is not None else True
+            aliases = restore.aliases
+        else:
+            needs_review = bool(review)
+            review_note = review[:255]
+            in_stock = True
+            aliases = []
+
+        if needs_review:
+            self.report.needs_review.append(p_note(row_no, name, review_note))
 
         # Reuse an item with this name or alias (e.g. a staple from seed_recipes).
         norm = normalize_name(clean_name)
@@ -379,9 +500,11 @@ class InventoryImporter:
                 quantity=quantity,
                 location=self._location(location_name),
                 notes=notes,
-                needs_review=bool(review),
-                review_note=review[:255],
+                needs_review=needs_review,
+                review_note=review_note,
                 import_key=key,
+                aliases=aliases,
+                in_stock=in_stock,
             )
             self.report.pantry_created += 1
             self.report.actions.append(
@@ -392,13 +515,15 @@ class InventoryImporter:
 
         # Matched an existing item (e.g. a staple from seed_recipes): fill blanks only.
         item.import_key = key
-        item.in_stock = True  # it's in the inventory sheet, so it's on hand
+        item.in_stock = in_stock
         item.quantity = item.quantity or quantity
         item.location = item.location or self._location(location_name)
         item.notes = item.notes or notes
-        if review:
+        if aliases:
+            item.aliases = list(dict.fromkeys([*item.aliases, *aliases]))
+        if needs_review:
             item.needs_review = True
-            item.review_note = review[:255]
+            item.review_note = review_note
         item.save()
         self.report.pantry_matched += 1
         self.report.actions.append(f"= PantryItem matched existing: {item.name}")
