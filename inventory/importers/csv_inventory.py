@@ -373,6 +373,11 @@ class InventoryImporter:
                     bottled_on=pick.bottled_on,
                 )
                 self.report.picks_created += 1
+                if restore is not None:
+                    # PickDetails.save() just forced sipping_only=True (the store-pick
+                    # default); put back the CSV's value, which may be False.
+                    bottle.sipping_only = bool(restore.sipping_only)
+                    Bottle.objects.filter(pk=bottle.pk).update(sipping_only=bottle.sipping_only)
 
         if pick and created_any:
             if pick.certain:
@@ -424,6 +429,10 @@ class InventoryImporter:
         previous = {"status": Bottle.Status.SEALED, "size_ml": size_ml, "opened_on": None}
         rules.apply_fill_rules(bottle, previous)
         bottle.opened_on = restore.opened_on  # reproduce exactly; the rule may default it
+        if status == Bottle.Status.FINISHED and restore.remaining_before_finish is None:
+            # An older export has no "Remaining before finish" column: the rule just
+            # filled it in from a guessed remaining_ml, but the real value is unknown.
+            bottle.remaining_before_finish = None
 
         conflicts = []
         if status == Bottle.Status.FINISHED:

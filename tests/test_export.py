@@ -14,7 +14,7 @@ from inventory import rules
 from inventory.exporters.csv_inventory import COLUMNS, write_csv
 from inventory.importers import parsing as p
 from inventory.importers.csv_inventory import InventoryImporter
-from inventory.models import Bottle, PantryItem, Product
+from inventory.models import Bottle, PantryItem, PickDetails, Product
 
 pytestmark = pytest.mark.django_db
 
@@ -194,6 +194,31 @@ def test_restore_round_trips_status_fill_and_pick_details(imported, tmp_path):
     assert sorted(rows(path.read_text(encoding="utf-8")), key=lambda r: r["ID"]) == sorted(
         rows(again.read_text(encoding="utf-8")), key=lambda r: r["ID"]
     )
+
+
+def test_restore_round_trips_sipping_only_switched_off_for_a_store_pick(
+    household, make_bottle, tmp_path
+):
+    # PickDetails.save() defaults a new store pick to sipping-only; Chris switched
+    # this one off, and the restore must not bring the default back (review on #80).
+    bottle = make_bottle("Ridgeline Select", status=Bottle.Status.SEALED, size_ml=750)
+    PickDetails.objects.create(bottle=bottle, store="Ridgeline ABC", pick_name="Ridgeline ABC 2025")
+    bottle.sipping_only = False
+    bottle.save(update_fields=["sipping_only"])
+
+    path = export_file(household, tmp_path)
+    assert {r["Bottle"]: r["Sipping only"] for r in rows(path.read_text(encoding="utf-8"))}[
+        "Ridgeline Select"
+    ] == "no"
+
+    run(path, household_name="Restored")
+    restored = Bottle.objects.get(household__name="Restored", product__name="Ridgeline Select")
+    assert restored.sipping_only is False
+    assert restored.pick_details.store == "Ridgeline ABC"
+
+    # Re-exporting the restored household reproduces the same row.
+    again = export_file(Household.objects.get(name="Restored"), tmp_path, "again.csv")
+    assert rows(path.read_text(encoding="utf-8")) == rows(again.read_text(encoding="utf-8"))
 
 
 def test_restore_round_trips_financials_and_reopening_a_finished_bottle(
